@@ -15,7 +15,7 @@ class CatalogueTest {
     @TempDir Path temp;
     static final GeometryFactory GF=new GeometryFactory();
     CatalogueIndex.Cell cell(String name,int scale,Envelope bounds,Map<String,Long> classes) {
-        return new CatalogueIndex.Cell(name,Path.of(name+".000"),scale,Integer.parseInt(name.substring(2,3)),GF.toGeometry(bounds),classes,new double[]{2,10,20});
+        return new CatalogueIndex.Cell(name,Path.of(name+".000"),scale,Integer.parseInt(name.substring(2,3)),GF.toGeometry(bounds),classes,new double[]{2,10,20},null);
     }
     @Test void higherDetailMasksEveryLowerClassAndRetainsCoverageGaps() {
         var coarse=cell("US2TESTA",100000,new Envelope(0,4,0,4),Map.of("SOUNDG",20L));
@@ -29,7 +29,7 @@ class CatalogueTest {
     @Test void bathymetricOverlayRetainsTheUnderlyingChart() {
         var base=cell("US5TESTA",2000,new Envelope(0,2,0,2),Map.of("LIGHTS",1L));
         var overlay=new CatalogueIndex.Cell("3RBD0000",Path.of("overlay.000"),1000,99,
-            GF.toGeometry(new Envelope(0,2,0,2)),Map.of("SOUNDG",10L),new double[0]);
+            GF.toGeometry(new Envelope(0,2,0,2)),Map.of("SOUNDG",10L),new double[0],null);
         var result=CatalogueIndex.quilt(List.of(base,overlay),new Envelope(0,2,0,2),2000);
         assertEquals(2,result.size());
         assertTrue(result.stream().allMatch(s->s.visible().getArea()==4));

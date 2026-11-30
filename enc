@@ -79,5 +79,6 @@ else:
     except RuntimeError as error:
         sys.exit(str(error))
     operator_script = Path(__file__).resolve().parent / 'container/operator.sh'
-    subprocess.run([operator_script,*common,'publish',a.workspace,generation,a.title or '',json.dumps(a.view)],
+    mounts = ['--local-scripts'] if a.prepared else []
+    subprocess.run([operator_script,*mounts,*common,'publish',a.workspace,generation,a.title or '',json.dumps(a.view)],
                    env={**os.environ, 'ENC_CONTAINER': a.container}, check=True)

@@ -2,6 +2,7 @@ package org.enc.geoserver;
 
 import static org.junit.jupiter.api.Assertions.*;
 import java.nio.file.*;
+import java.sql.DriverManager;
 import java.util.*;
 import org.geotools.api.data.*;
 import org.geotools.api.filter.Filter;
@@ -47,6 +48,46 @@ class S57IntegrationTest {
             Query projected=new Query("SOUNDG",Filter.INCLUDE,new String[]{"DEPTH"}); projected.setMaxFeatures(1);
             try(var features=source.getFeatures(projected).features()) { assertEquals(1,features.next().getAttributeCount()); }
         } finally { store.dispose(); }
+    }
+    @Test void cacheOnlyCatalogueReadsFeaturesWithoutSourceOrConverter() throws Exception {
+        Path base=Path.of(System.getenv("S57_TEST_FILE"));
+        String converter=System.getenv().getOrDefault("OGR2OGR","ogr2ogr");
+        Path snapshot=GdalCache.materialize(base,temp,converter,60);
+        Path edge=EdgeCache.materialize(base,snapshot,converter,60);
+        String key=snapshot.getFileName().toString().replace(".gpkg","");
+        Path index=temp.resolve("catalogue.sqlite");
+        try(var db=DriverManager.getConnection("jdbc:sqlite:"+index);var sql=db.createStatement()) {
+            sql.execute("CREATE TABLE metadata(key TEXT,value TEXT)");
+            sql.execute("INSERT INTO metadata VALUES ('format','enc-catalogue-cache-1')");
+            sql.execute("CREATE TABLE fields(class TEXT,name TEXT,type TEXT,ordinal INTEGER)");
+            sql.execute("INSERT INTO fields VALUES ('SOUNDG','DEPTH','Real',0)");
+            sql.execute("CREATE TABLE cell_classes(cell TEXT,class TEXT,features INTEGER)");
+            sql.execute("INSERT INTO cell_classes VALUES ('TEST','SOUNDG',1)");
+            sql.execute("CREATE TABLE cells(name TEXT,path TEXT,cscale INTEGER,band INTEGER,coverage BLOB,contours TEXT,cache_key TEXT)");
+            var bounds=new org.locationtech.jts.geom.Envelope(-180,180,-90,90);
+            var coverage=new org.locationtech.jts.geom.GeometryFactory().toGeometry(bounds);
+            try(var add=db.prepareStatement("INSERT INTO cells VALUES ('TEST','exchange/absent.000',10000,1,?,'',?)")) {
+                add.setBytes(1,new org.locationtech.jts.io.WKBWriter().write(coverage));
+                add.setString(2,key);
+                add.executeUpdate();
+            }
+        }
+        var params=Map.of("dbtype","s57","catalogue",index.toString(),"cache",temp.toString(),
+                "ogr2ogr",temp.resolve("absent-converter").toString());
+        DataStore store=new S57DataStoreFactory().createDataStore(params);
+        try(var reader=store.getFeatureReader(new Query("SOUNDG"),Transaction.AUTO_COMMIT)) {
+            assertTrue(reader.hasNext());
+            var feature=reader.next();
+            assertEquals("TEST",feature.getAttribute("_enc_cell"));
+            assertNotNull(feature.getDefaultGeometry());
+        } finally { store.dispose(); }
+
+        Files.delete(edge);
+        DataStore reopened=new S57DataStoreFactory().createDataStore(params);
+        try(var reader=reopened.getFeatureReader(new Query("SOUNDG"),Transaction.AUTO_COMMIT)) {
+            var error=assertThrows(java.io.IOException.class,reader::hasNext);
+            assertTrue(error.getMessage().contains("Missing prepared"));
+        } finally { reopened.dispose(); }
     }
     @Test void unchangedCellReusesSnapshot() throws Exception {
         DataStore one=new S57DataStoreFactory().createDataStore(params()); one.dispose();

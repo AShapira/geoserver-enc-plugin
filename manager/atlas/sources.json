@@ -1,0 +1,437 @@
+[
+  {
+    "id": "noaa",
+    "continents": [
+      "North America",
+      "Oceania",
+      "Antarctica"
+    ],
+    "country": "United States and overseas coverage",
+    "name": "NOAA electronic navigational charts",
+    "publisher": "NOAA Office of Coast Survey",
+    "product": "Maritime ENC",
+    "format": "S-57",
+    "coverage": "US coasts, the Great Lakes, territories and selected overseas cells. The full collection includes the regional NOAA packages listed here.",
+    "rights": "Open reuse",
+    "license": "NOAA user agreement",
+    "notes": "Credit the source and follow NOAA’s copying and distribution guidelines for mirrors and derived products.",
+    "description": "https://www.fisheries.noaa.gov/inport/item/39976",
+    "access": "https://charts.noaa.gov/ENCs/ENCs.shtml",
+    "terms": "https://charts.noaa.gov/ENCs/Agreement.shtml",
+    "builtin": true
+  },
+  {
+    "id": "usace",
+    "continents": [
+      "North America"
+    ],
+    "country": "United States",
+    "name": "US inland waterways",
+    "publisher": "US Army Corps of Engineers, Army Geospatial Center",
+    "product": "Inland ENC",
+    "format": "Inland S-57",
+    "coverage": "Commercial river reaches on the Mississippi, Ohio, Illinois and Tennessee systems. Individual cells and a national bundle are available.",
+    "rights": "Free access · check terms",
+    "license": "Free federal distribution",
+    "notes": "The chart server offers the S-57 exchange sets. The federal GIS catalog describes a separate converted product.",
+    "description": "https://www.agc.army.mil/What-we-do/Inland-Electronic-Navigation-Charts-IENC/Product-Downloads/",
+    "access": "https://ienccloud.us/ienc_s57.html",
+    "terms": "https://ienccloud.us/",
+    "builtin": true
+  },
+  {
+    "id": "haiti",
+    "continents": [
+      "North America"
+    ],
+    "country": "Haiti",
+    "name": "Haiti coastal waters",
+    "publisher": "National Geospatial-Intelligence Agency via NOAA",
+    "product": "Maritime ENC",
+    "format": "S-57",
+    "coverage": "A regional package for Haiti, including the approaches to Port-au-Prince. Also included in the full NOAA collection.",
+    "rights": "Open reuse",
+    "license": "NOAA user agreement",
+    "notes": "Credit the source and follow NOAA’s copying and distribution guidelines for mirrors and derived products.",
+    "description": "https://charts.noaa.gov/ENCs/HT_ENCProdCat_19115.xml",
+    "access": "https://charts.noaa.gov/ENCs/ENCs.shtml",
+    "terms": "https://charts.noaa.gov/ENCs/Agreement.shtml",
+    "packages": [
+      "https://charts.noaa.gov/ENCs/HT_ENCs.zip"
+    ]
+  },
+  {
+    "id": "wallonia",
+    "continents": [
+      "Europe"
+    ],
+    "country": "Belgium",
+    "name": "Walloon inland waterways",
+    "publisher": "Service public de Wallonie",
+    "product": "Inland ENC",
+    "format": "Inland S-57",
+    "coverage": "The Meuse, Sambre and connecting canals. The regional catalog links individual cells and dates the series to March 2018.",
+    "rights": "Open reuse",
+    "license": "CC BY 4.0",
+    "notes": "Credit Service public de Wallonie and identify modifications. This selection contains the 33 published chart ZIPs.",
+    "description": "https://geoportail.wallonie.be/catalogue/3d57a714-7786-4da0-a144-2813fcc8a0b1.html",
+    "access": "https://geoportail.wallonie.be/catalogue/3d57a714-7786-4da0-a144-2813fcc8a0b1.html",
+    "terms": "https://creativecommons.org/licenses/by/4.0/",
+    "packages": [
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7AL005_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7ALB00_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7CB000_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7CB010_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7CB020_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7CB030_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7CB040_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7CP030_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7DC000_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7DC010_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7ES015_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7ES030_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7HE010_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7ME020_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7ME030_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7ME040_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7ME050_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7ME060_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7ME070_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7ME080_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7ME090_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7ME100_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7NP000_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7NP010_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7NP020_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7NP030_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7SA020_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7SA030_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7SA040_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7SA050_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7SA060_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7SA070_ENC_4326.zip",
+      "https://geoservices.wallonie.be/geotraitement/spwdatadownload/results/3d57a714-7786-4da0-a144-2813fcc8a0b1/CARTE_IENC_9W7SA080_ENC_4326.zip"
+    ]
+  },
+  {
+    "id": "czechia",
+    "continents": [
+      "Europe"
+    ],
+    "country": "Czechia",
+    "name": "Elbe and Vltava waterways",
+    "publisher": "State Navigation Administration via EuRIS",
+    "product": "Inland ENC",
+    "format": "Inland S-57",
+    "coverage": "The Czech national catalog distributes its waterway charts through EuRIS. The country export also contains German border cells.",
+    "rights": "Open reuse",
+    "license": "Czech open data · WSV GeoNutzV",
+    "notes": "Czech metadata lists no copyright or database rights for the national data. WSV terms cover the German cells. Credit the EuRIS IENC service.",
+    "description": "https://data.gov.cz/datov%C3%A1-sada?iri=https%3A%2F%2Fdata.gov.cz%2Fzdroj%2Fdatov%C3%A9-sady%2F00003352%2F1467540066",
+    "access": "https://www.eurisportal.eu/enc",
+    "terms": "https://www.eurisportal.eu/content/about/api",
+    "packages": [
+      "https://www.eurisportal.eu/AWFIENC/api/IENC/DownloadIENCExportFile?country=CZ"
+    ],
+    "credit": "State Navigation Administration (Czechia) and WSV (Germany). API/Service IENC incorporated from EuRIS (eurisportal.eu)."
+  },
+  {
+    "id": "de_wsv",
+    "continents": [
+      "Europe"
+    ],
+    "country": "Germany",
+    "name": "German federal waterways",
+    "publisher": "Federal Waterways and Shipping Administration (WSV)",
+    "product": "Inland ENC",
+    "format": "Inland S-57",
+    "coverage": "Waterway-specific ZIPs cover the Rhine, Danube, Elbe, Main and federal canals. ELWIS lists river kilometres and chart revisions.",
+    "rights": "Open reuse",
+    "license": "GeoNutzV",
+    "notes": "WSV allows commercial reuse and waives its source notice requirement for these Inland ENCs.",
+    "description": "https://www.elwis.de/DE/Service/Inland-ENC-der-WSV/Inland-ENC-der-WSV-node",
+    "access": "https://www.elwis.de/DE/dynamisch/IENC/",
+    "terms": "https://www.gesetze-im-internet.de/geonutzv/__2.html",
+    "builtin": true
+  },
+  {
+    "id": "nl_rws",
+    "continents": [
+      "Europe"
+    ],
+    "country": "Netherlands",
+    "name": "Dutch national waterways",
+    "publisher": "Rijkswaterstaat",
+    "product": "Inland ENC",
+    "format": "Inland S-57",
+    "coverage": "National inland waters, Zeeland and the Wadden Sea. The latter two packages include depths.",
+    "rights": "Open reuse",
+    "license": "CC0 1.0",
+    "notes": "The national record covers Rijkswaterstaat data. Other publishers also distribute their own packages on this portal.",
+    "description": "https://data.overheid.nl/dataset/3482b76e-d53f-42c4-98a2-7500f708b190",
+    "access": "https://www.vaarweginformatie.nl/frp/page/infra_enc",
+    "terms": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "builtin": true
+  },
+  {
+    "id": "bulgaria",
+    "continents": [
+      "Europe"
+    ],
+    "country": "Bulgaria",
+    "name": "Bulgarian Danube",
+    "publisher": "Executive Agency for Exploration and Maintenance of the Danube River",
+    "product": "Inland ENC",
+    "format": "Inland S-57",
+    "coverage": "The national chart set covers Danube km 375–610. The agency publishes a dated chart ZIP on its river information page.",
+    "rights": "Open reuse",
+    "license": "EAEMDR reuse terms",
+    "notes": "Credit EAEMDR, identify changes and state the period and extent when redistributing original data. The agency ZIP could not be retrieved from the review host.",
+    "description": "https://www.appd-bg.org/mapris-en",
+    "access": "https://www.appd-bg.org/enc_ris/BG_IENC_2.3.zip",
+    "terms": "https://www.appd-bg.org/pages-en?id=opendata"
+  },
+  {
+    "id": "be_coast",
+    "continents": [
+      "Europe"
+    ],
+    "country": "Belgium",
+    "name": "Belgian coast and waterways",
+    "publisher": "Flemish Hydrography and contributing authorities via EuRIS",
+    "product": "Inland ENC",
+    "format": "Inland S-57",
+    "coverage": "Belgian inland waterways and the coastal strip serving estuary traffic around Zeebrugge.",
+    "rights": "Free access · check terms",
+    "license": "Producer-specific terms",
+    "notes": "The Belgian export combines several producers. Wallonia’s CC BY licence applies to its own cells.",
+    "description": "https://www.eurisportal.eu/enc",
+    "access": "https://www.eurisportal.eu/enc",
+    "terms": "https://www.eurisportal.eu/content/about/api",
+    "builtin": true
+  },
+  {
+    "id": "ro_danube",
+    "continents": [
+      "Europe"
+    ],
+    "country": "Romania",
+    "name": "Lower Danube and Black Sea approaches",
+    "publisher": "Lower Danube River Administration and partners via EuRIS",
+    "product": "Inland ENC",
+    "format": "Inland S-57",
+    "coverage": "Danube delta, Sulina and canal approaches. The national administration lists chart editions and updates.",
+    "rights": "Free access · check terms",
+    "license": "Producer-specific terms",
+    "notes": "The canal operator ACN limits commercial use of its charts. Check the terms for each producer.",
+    "description": "https://www.afdj.ro/en/content/inland-enc",
+    "access": "https://www.eurisportal.eu/enc",
+    "terms": "https://acn.ro/index.php/ro/scurta-prezentare/harti-electronice",
+    "builtin": true
+  },
+  {
+    "id": "rotterdam",
+    "continents": [
+      "Europe"
+    ],
+    "country": "Netherlands",
+    "name": "Port of Rotterdam",
+    "publisher": "Port of Rotterdam Authority",
+    "product": "Inland ENC",
+    "format": "Inland S-57",
+    "coverage": "Harbour basins and approaches. The Dutch waterway portal lists the port as publisher of a separate exchange set.",
+    "rights": "Free access · check terms",
+    "license": "Reuse rights unconfirmed",
+    "notes": "The portal offers a public download. Its national CC0 record covers Rijkswaterstaat’s own product.",
+    "description": "https://www.vaarweginformatie.nl/frp/page/infra_enc",
+    "access": "https://www.vaarweginformatie.nl/frp/api/webcontent/downloads?pageId=infra/enc",
+    "terms": "https://www.vaarweginformatie.nl/frp/page/infra_enc"
+  },
+  {
+    "id": "fnc_nl",
+    "continents": [
+      "Europe"
+    ],
+    "country": "Netherlands",
+    "name": "Dutch reference charts",
+    "publisher": "Free Nautical Chart project",
+    "product": "Derived vector charts",
+    "format": "S-57 · derived",
+    "coverage": "Community charts compiled from Rijkswaterstaat waterways and navigation marks for use in chart viewers and training.",
+    "rights": "Open reuse",
+    "license": "CC0 project release",
+    "notes": "For reference and training. The project lists its upstream licences. Its vector archive uses .S57 filenames, while the manager imports base cells with the .000 extension.",
+    "description": "https://freenauticalchart.net/download/",
+    "access": "https://freenauticalchart.net/download/fnc-nl.zip",
+    "terms": "https://freenauticalchart.net/download/#important-information"
+  },
+  {
+    "id": "douro",
+    "continents": [
+      "Europe"
+    ],
+    "country": "Portugal",
+    "name": "Douro waterway",
+    "publisher": "Instituto Hidrográfico and APDL",
+    "product": "Inland ENC",
+    "format": "Inland S-57",
+    "coverage": "Six river sections from above the Dom Luís I bridge at Porto to the Pocinho reservoir.",
+    "rights": "Free access · check terms",
+    "license": "Conflicting licence notices",
+    "notes": "National metadata specifies CC BY 4.0. The Hydrographic Institute’s chart page requires express permission for reproduction or adaptation.",
+    "description": "https://snig.dgterritorio.gov.pt/rndg/srv/api/records/86bbc83f-8a5b-41ef-a109-26bc3b2ec5b7",
+    "access": "https://douro.apdl.pt/en/via-navegavel-douro/cartas-eletronicas/",
+    "terms": "https://www.hidrografico.pt/en/generic-pages/dt/dhi/cartography/?child=dummy-waterway"
+  },
+  {
+    "id": "brazil",
+    "continents": [
+      "South America"
+    ],
+    "country": "Brazil",
+    "name": "Brazilian river prototypes",
+    "publisher": "Brazilian Navy Hydrographic Centre",
+    "product": "Inland ENC",
+    "format": "Inland S-57",
+    "coverage": "Prototype cells cover reaches of the Tietê, Madeira and Paraguai rivers. The Navy distributes the individual ZIPs for testing.",
+    "rights": "Restricted access",
+    "license": "Test data · permission for commercial use",
+    "notes": "The inland prototype series has its own terms. The operational maritime portfolio is distributed separately.",
+    "description": "https://www.marinha.mil.br/chm/dados-do-segnav/cartas-ienc",
+    "access": "https://www.marinha.mil.br/chm/dados-do-segnav/cartas-ienc",
+    "terms": "https://www.marinha.mil.br/chm/dados-do-segnav/cartas-ienc"
+  },
+  {
+    "id": "uruguay",
+    "continents": [
+      "South America"
+    ],
+    "country": "Uruguay",
+    "name": "Laguna Merín",
+    "publisher": "Uruguayan Navy Hydrographic Service (SOHMA)",
+    "product": "Inland ENC",
+    "format": "Inland S-57 · RAR",
+    "coverage": "Two freshwater chart cells cover Laguna Merín on the border with Brazil. SOHMA distributes the base cells as RAR archives.",
+    "rights": "Free access · check terms",
+    "license": "Free download · reuse unconfirmed",
+    "notes": "The manager accepts ZIP packages or extracted exchange folders. SOHMA lists these two downloads as free.",
+    "description": "https://sohma.armada.mil.uy/index.php/servicios/publicaciones-nauticas",
+    "access": "https://sohma.armada.mil.uy/index.php/servicios/publicaciones-nauticas",
+    "terms": "https://sohma.armada.mil.uy/attachments/article/301/folleto_2509.pdf"
+  },
+  {
+    "id": "south_china_sea",
+    "continents": [
+      "Asia"
+    ],
+    "country": "East Asia",
+    "name": "South China Sea",
+    "publisher": "East Asia Hydrographic Commission",
+    "product": "Maritime ENC",
+    "format": "S-57",
+    "coverage": "Regional general-coverage chart EA200004 at 1:700,000, compiled by the commission’s member hydrographic offices.",
+    "rights": "Restricted access",
+    "license": "Registration · redistribution by permission",
+    "notes": "Free registered access. EAHC prohibits derivatives and requires prior permission for redistribution. Its chart service uses HTTP.",
+    "description": "http://scsenc.eahc.asia/spec.php",
+    "access": "http://scsenc.eahc.asia/download/index.php",
+    "terms": "http://scsenc.eahc.asia/terms.php"
+  },
+  {
+    "id": "pacific",
+    "continents": [
+      "Oceania"
+    ],
+    "country": "US Pacific islands",
+    "name": "Pacific island waters",
+    "publisher": "NOAA Office of Coast Survey and contributing US agencies",
+    "product": "Maritime ENC",
+    "format": "S-57",
+    "coverage": "The Coast Guard District 14 package covers Hawaii and western and central Pacific island waters. Also included in the full NOAA collection.",
+    "rights": "Open reuse",
+    "license": "NOAA user agreement",
+    "notes": "Credit the source and follow NOAA’s copying and distribution guidelines for mirrors and derived products.",
+    "description": "https://nauticalcharts.noaa.gov/charts/noaa-enc.html",
+    "access": "https://charts.noaa.gov/ENCs/ENCs.shtml",
+    "terms": "https://charts.noaa.gov/ENCs/Agreement.shtml",
+    "packages": [
+      "https://charts.noaa.gov/ENCs/14CGD_ENCs.zip"
+    ]
+  },
+  {
+    "id": "yamba",
+    "continents": [
+      "Oceania"
+    ],
+    "country": "Australia",
+    "name": "Yamba and Solitary Islands",
+    "publisher": "Australian Hydrographic Office",
+    "product": "Maritime ENC",
+    "format": "Unencrypted S-57 sample",
+    "coverage": "AusENC evaluation cell AU430153 covers the New South Wales coast around Yamba and the Solitary Islands.",
+    "rights": "Restricted access",
+    "license": "Evaluation only",
+    "notes": "The office provides this sample to evaluate the chart product. Its terms exclude navigational use.",
+    "description": "https://www.hydro.gov.au/charts/ausenc",
+    "access": "https://www.hydro.gov.au/sites/default/files/2026-06/AU430153.zip",
+    "terms": "https://www.hydro.gov.au/charts/ausenc"
+  },
+  {
+    "id": "linz",
+    "continents": [
+      "Oceania",
+      "Antarctica"
+    ],
+    "country": "New Zealand",
+    "name": "New Zealand and Ross Sea packs",
+    "publisher": "Toitū Te Whenua Land Information New Zealand",
+    "product": "Maritime ENC",
+    "format": "S-63 protected ENC",
+    "coverage": "Regional packs cover New Zealand, parts of the southwest Pacific and the Ross Dependency in Antarctica.",
+    "rights": "Restricted access",
+    "license": "Free registration · cell permits",
+    "notes": "The service issues permits for compatible systems. These protected packs require an S-63 reader.",
+    "description": "https://www.linz.govt.nz/products-services/charts/nz-enc-service",
+    "access": "https://www.encservice.linz.govt.nz/download",
+    "terms": "https://www.encservice.linz.govt.nz/terms-and-conditions"
+  },
+  {
+    "id": "antarctic",
+    "continents": [
+      "Antarctica"
+    ],
+    "country": "Antarctica",
+    "name": "Weddell Sea and Vahsel Bay",
+    "publisher": "National Geospatial-Intelligence Agency via NOAA",
+    "product": "Maritime ENC",
+    "format": "S-57",
+    "coverage": "Four coastal base cells cover the Weddell Sea sector and the approach to Belgrano II Station. Also included in the full NOAA collection.",
+    "rights": "Open reuse",
+    "license": "NOAA user agreement",
+    "notes": "Credit the source and follow NOAA’s copying and distribution guidelines for mirrors and derived products.",
+    "description": "https://charts.noaa.gov/ENCs/AQ_ENCProdCat_19115.xml",
+    "access": "https://charts.noaa.gov/ENCs/ENCs.shtml",
+    "terms": "https://charts.noaa.gov/ENCs/Agreement.shtml",
+    "packages": [
+      "https://charts.noaa.gov/ENCs/AQ_ENCs.zip"
+    ]
+  },
+  {
+    "id": "sanho",
+    "continents": [
+      "Africa"
+    ],
+    "country": "South Africa and Namibia",
+    "name": "Southern African coastal waters",
+    "publisher": "South African Navy Hydrographic Office",
+    "product": "Maritime ENC",
+    "format": "Licensed maritime ENC",
+    "coverage": "Official charts cover the South African and Namibian coasts, from offshore overviews to port approaches.",
+    "rights": "Restricted access",
+    "license": "Licensed distributor service",
+    "notes": "SANHO lists the cells and directs users to authorized IC-ENC distributors. An openly reusable exchange set was not verified.",
+    "description": "https://www.sanho.co.za/products/ordering_products_ENC.htm",
+    "access": "https://www.sanho.co.za/products/ordering_products_ENC.htm",
+    "terms": "https://www.sanho.co.za/products/ordering_products_ENC.htm"
+  }
+]

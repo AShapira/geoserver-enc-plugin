@@ -136,7 +136,7 @@ def restore_danube_reissue(work, manifest, archive):
         'archive_sha256':sha(archive), 'original_edition_update':'1/5', 'replacement_edition_update':'1/7', 'original_sha256':truncated, 'sha256':complete}]
 
 
-def prepare(out, provider=None, archives=()):
+def prepare(out, provider=None, archives=(), *, atlas_source=None):
     if out.exists():
         raise ValueError(f'Choose a new exchange directory: {out}')
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -144,7 +144,13 @@ def prepare(out, provider=None, archives=()):
         work = Path(scratch) / 'output'
         work.mkdir()
         manifest = {'format':'enc-exchange-1','prepared_utc':datetime.now(timezone.utc).isoformat(),'packages':[]}
-        if provider:
+        if atlas_source:
+            source = atlas_source
+            manifest.update(provider=source['id'], title=source['name'], product=source['product'],
+                            attribution=source.get('credit', source['publisher']), source=source['description'],
+                            license=source['license'], terms=source['terms'], reuse_notes=source['notes'])
+            inputs = [(Path(urlsplit(url).path).name, url) for url in source['packages']]
+        elif provider:
             title, kind, attribution, site, view = PROFILES[provider]
             manifest.update(provider=provider,title=title,product=kind,attribution=attribution,source=site,view=view)
             inputs = products(provider, work, manifest)

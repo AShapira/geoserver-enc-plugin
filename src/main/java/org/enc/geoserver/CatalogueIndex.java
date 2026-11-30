@@ -16,7 +16,7 @@ import org.locationtech.jts.operation.overlayng.OverlayNGRobust;
 final class CatalogueIndex {
     record Field(String name, String type) {}
     record Cell(String name, Path source, int scale, int band, Geometry coverage,
-                Map<String,Long> classes, double[] contours) {
+                Map<String,Long> classes, double[] contours, String cacheKey) {
         double safetyContour(double requested) {
             return Arrays.stream(contours).filter(d->d>=requested).min().orElse(Double.NaN);
         }
@@ -42,8 +42,11 @@ final class CatalogueIndex {
     CatalogueIndex(Path index) throws IOException {
         Path root=index.toRealPath().getParent();
         try(var db=DriverManager.getConnection("jdbc:sqlite:"+index.toAbsolutePath());var statement=db.createStatement()) {
+            boolean cacheOnly;
             try(var rows=statement.executeQuery("SELECT value FROM metadata WHERE key='format'")) {
-                if(!rows.next() || !"enc-catalogue-1".equals(rows.getString(1))) throw new IOException("Unsupported ENC catalogue format");
+                if(!rows.next()) throw new IOException("Missing ENC catalogue format");
+                cacheOnly="enc-catalogue-cache-1".equals(rows.getString(1));
+                if(!cacheOnly && !"enc-catalogue-1".equals(rows.getString(1))) throw new IOException("Unsupported ENC catalogue format");
             }
             Map<String,Map<String,Long>> counts=new HashMap<>();
             try(var rows=statement.executeQuery("SELECT cell,class,features FROM cell_classes")) {
@@ -53,15 +56,19 @@ final class CatalogueIndex {
                 while(rows.next()) fields.computeIfAbsent(rows.getString(1),k->new ArrayList<>()).add(new Field(rows.getString(2),rows.getString(3)));
             }
             WKBReader reader=new WKBReader();
-            try(var rows=statement.executeQuery("SELECT name,path,cscale,band,coverage,contours FROM cells ORDER BY name")) {
+            String keyColumn=cacheOnly ? "cache_key" : "NULL";
+            try(var rows=statement.executeQuery("SELECT name,path,cscale,band,coverage,contours,"+keyColumn+" FROM cells ORDER BY name")) {
                 while(rows.next()) {
                     Path source=root.resolve(rows.getString(2)).normalize();
                     if(!source.startsWith(root)) throw new IOException("Cell path escapes catalogue directory");
                     Geometry coverage=reader.read(rows.getBytes(5));
                     String contourText=rows.getString(6);
                     double[] contours=contourText==null || contourText.isBlank()?new double[0]:Arrays.stream(contourText.split(",")).mapToDouble(Double::parseDouble).toArray();
+                    String key=rows.getString(7);
+                    if(cacheOnly && (key==null || !key.matches("[0-9a-f]{64}")))
+                        throw new IOException("Invalid prepared cache key for cell "+rows.getString(1));
                     Cell cell=new Cell(rows.getString(1),source,rows.getInt(3),rows.getInt(4),coverage,
-                        Map.copyOf(counts.getOrDefault(rows.getString(1),Map.of())),contours);
+                        Map.copyOf(counts.getOrDefault(rows.getString(1),Map.of())),contours,key);
                     cells.add(cell);
                     if(coverage.isEmpty()) continue;
                     bounds.expandToInclude(coverage.getEnvelopeInternal());

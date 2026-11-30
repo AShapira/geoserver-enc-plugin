@@ -24,7 +24,12 @@ To start the NOAA demo offline, stage the matched `ENCProdCat.xml` and `All_ENCs
 
 ## Transfer a converted catalog
 
-On the preparation machine, run `./enc manager --data-dir "$HOME/enc-library"`, prepare a saved exchange and select **Export for transfer**. Take the resulting ZIP and its displayed SHA-256 to the destination. Use matching plugin and operator assets from the install kit. The package contains the source cells with updates, inventory, converted GeoPackages, native edge data and processing reports.
+On the preparation machine, run `./enc manager --data-dir "$HOME/enc-library"`, prepare a saved exchange and choose an export mode.
+
+- **Export cache only** packages the catalog index, converted GeoPackages, native edge data, publication metadata and reports. GeoServer reads each cell directly from its prepared files, including after a restart. Keep the source exchange on the preparation machine for future updates or reconversion. You can export an existing prepared generation.
+- **Export for transfer** also includes the original base cells and updates.
+
+Take the chosen ZIP and its displayed SHA-256 to the destination. For cache-only packages, install a plugin and deploy tools with cache-only support. Deployment checks the conversion recipe, GDAL version, dictionary and edge-data revision before publication.
 
 After starting the destination server with `container/demo.sh --offline --empty`, run:
 
@@ -33,4 +38,21 @@ sha256sum /transfer/catalog.zip   # Compare with the checksum shown at export.
 ./enc deploy --prepared /transfer/catalog.zip
 ```
 
-Deployment checks the file hashes and conversion runtime, installs the generation at the same container path used for conversion, and publishes the workspace recorded in the package. Repeating the command verifies the installed generation and retries publication. A different workspace name changes the cache keys. To use another workspace, deploy the source exchange through the regular preparation workflow.
+Deployment verifies the file hashes and publishes the workspace recorded in the package. A cache-only export installs in its own generation directory so a full export of the same charts can coexist with it. Repeating the command verifies the installed generation and retries publication. A different workspace name changes the cache keys. To use another workspace, deploy the source exchange through the regular preparation workflow.
+
+### Cache-only deployment rehearsal
+
+On 30 November 2026, a fresh Linux/Podman GeoServer 3.0.2 instance with GDAL 3.12.2 served the Lower Danube cache-only package using preloaded images and empty volumes. The rehearsal used the cache-only plugin and deploy tools from the working tree. The tagged v0.6.0 release predates this feature.
+
+For an isolated rehearsal, choose an unused container name and set `ENC_NETWORK=none` when creating the server. Run map checks from inside the container using loopback. For example, this request uses the Lower Danube catalog's saved Sulina view. The first preview extent printed by deploy returned a single-color image for this dataset.
+
+```bash
+export ENC_CONTAINER=enc-cache-only-rehearsal
+ENC_NETWORK=none container/demo.sh --offline --empty
+./enc deploy --prepared /transfer/catalog.zip
+podman inspect --format '{{.HostConfig.NetworkMode}}' "$ENC_CONTAINER"  # Expect none.
+podman exec "$ENC_CONTAINER" curl -fsS \
+  'http://127.0.0.1:8080/geoserver/wms?service=WMS&version=1.1.1&request=GetMap&layers=ro_danube:chart_day&styles=&srs=EPSG:4326&bbox=29.665537,45.156142,29.669537,45.158942&width=1000&height=1000&format=image/png' > sulina-day.png
+```
+
+The ZIP matched the manager's SHA-256 (`9dfeb3397329b36b1fcd9cdceaf0c284bcc801b03997875968ddc5ce0d898c41`). It contained 177 GeoPackages and 177 edge databases. The destination chart volumes contained zero S-57 base cells. Day, dusk and night WMS requests each returned a nonblank 1000 × 1000 PNG. A zoom-16 WMTS day tile returned a nonblank 256 × 256 PNG. All four responses matched byte for byte after restarting GeoServer. Redeployment selected the same generation and reported it was already serving.

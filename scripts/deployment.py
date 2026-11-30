@@ -100,7 +100,8 @@ def publish(workspace, generation, title, view=None):
     parent = ROOT / workspace
     directory = parent / generation
     with locked(ROOT / '.publish.lock'):
-        profile = manifest(directory/'exchange')
+        saved_profile = directory/'catalog-profile.json'
+        profile = json.loads(saved_profile.read_text()) if saved_profile.is_file() else manifest(directory/'exchange')
         if view is not None:
             profile['view'] = view
         publish_catalogue(directory, workspace, title, profile)

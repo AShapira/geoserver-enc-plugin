@@ -141,6 +141,10 @@ public final class EdgeCache {
     /** Administrative prewarm; workers invoke separate GDAL processes, never JNI. */
     public static void main(String[] args) throws Exception {
         if(args.length==4 && args[0].equals("--cell")){Path source=Path.of(args[1]),snapshot=Path.of(args[2]);System.out.println(createLocked(source,snapshot,args[3],300));return;}
+        if(args.length==1 && "--cache-only-revision".equals(args[0])) {
+            System.out.println(REVISION);
+            return;
+        }
         if(args.length!=4)throw new IllegalArgumentException("Usage: EdgeCache catalogue.sqlite cache ogr2ogr workers");
         Path index=Path.of(args[0]),cache=Path.of(args[1]);String executable=args[2];int workers=Integer.parseInt(args[3]);if(workers<1||workers>16)throw new IllegalArgumentException("workers 1..16");
         var pool=Executors.newFixedThreadPool(workers);var tasks=new ArrayList<Callable<Boolean>>();

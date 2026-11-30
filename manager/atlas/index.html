@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#092e3a" />
+    <meta
+      name="description"
+      content="Explore maritime and inland electronic navigational chart datasets by continent, publisher and reuse terms. Select sources for the ENC catalog manager."
+    />
+    <title>ENC Source Atlas</title>
+    <link rel="stylesheet" href="atlas.css" />
+    <script defer src="atlas.js"></script>
+  </head>
+  <body>
+    <header class="mast">
+      <div class="wrap mast-inner">
+        <a class="brand" href="#top"
+          ><span aria-hidden="true" class="compass">✦</span> ENC Atlas</a
+        >
+        <nav aria-label="Atlas navigation">
+          <a href="#directory">Directory</a
+          ><button id="review">
+            <span>My selection</span> <b id="picked">0</b>
+          </button>
+        </nav>
+      </div>
+    </header>
+    <main id="top">
+      <section class="hero">
+        <div class="wrap hero-inner">
+          <div class="hero-copy">
+            <h1>Electronic chart<br /><em>source atlas</em></h1>
+            <p>
+              Explore maritime and inland ENC datasets from hydrographic
+              offices, waterway authorities and regional chart services. Choose which sources to add to your local catalog manager.
+            </p>
+            <a class="browse" href="#directory">Browse sources</a>
+          </div>
+          <figure>
+            <img
+              src="atlantic.webp"
+              width="760"
+              height="760"
+              alt="Atlantic-centered globe showing coastlines and ocean depth contours"
+            />
+            <figcaption>North Atlantic · Orthographic projection</figcaption>
+          </figure>
+        </div>
+      </section>
+      <div class="wrap directory" id="directory">
+        <aside>
+          <h2>Continents</h2>
+          <nav id="continents" aria-label="Filter by continent"></nav>
+          <div class="review-date">
+            Sources reviewed<br /><time datetime="2026-11-27"
+              >27 November 2026</time
+            >
+          </div>
+        </aside>
+        <section class="results" aria-labelledby="dirTitle">
+          <div class="section-head">
+            <h2 id="dirTitle">Source directory</h2>
+            <span aria-live="polite" id="count"></span>
+          </div>
+          <div class="search-wrap">
+            <i aria-hidden="true"></i
+            ><input
+              type="search"
+              id="search"
+              aria-label="Search sources"
+              placeholder="Search by source, country or waterway"
+            />
+          </div>
+          <div class="filters">
+            <label
+              >Chart type<select id="type">
+                <option value="">All chart types</option>
+              </select></label
+            >
+            <label
+              >Reuse terms<select id="rights">
+                <option value="">All reuse terms</option>
+              </select></label
+            >
+            <label
+              >Manager support<select id="support">
+                <option value="">All sources</option>
+                <option>Add to manager</option>
+                <option>Built in</option>
+                <option>Reference only</option>
+              </select></label
+            >
+            <button class="text-btn" id="reset">Reset filters</button>
+          </div>
+          <div id="records"><p role="status">Loading chart sources…</p></div>
+        </section>
+      </div>
+    </main>
+    <footer>
+      <div class="wrap">
+        <span>ENC Source Atlas</span
+        ><span
+          >Base map from
+          <a href="https://www.naturalearthdata.com/">Natural Earth</a></span
+        >
+      </div>
+    </footer>
+    <dialog id="selection" aria-labelledby="selection-title">
+      <div class="dialog-head">
+        <h2 id="selection-title">My selection</h2>
+        <button id="close" aria-label="Close selection">×</button>
+      </div>
+      <p>
+        Export your source list, then choose
+        <strong>Import atlas selection</strong> in the local ENC catalog manager
+        to review and add it.
+      </p>
+      <ul id="shortlist"></ul>
+      <p role="status" id="selection-status"></p>
+      <button class="solid" id="export">Download selection</button>
+    </dialog>
+    <noscript
+      >Enable JavaScript to filter sources and export your selection.</noscript
+    >
+  </body>
+</html>

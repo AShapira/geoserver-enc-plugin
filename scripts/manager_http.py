@@ -4,7 +4,7 @@ import json
 import re
 import sqlite3
 
-from catalog_manager import PROJECT, initialize, save_provider, start_job, state
+from catalog_manager import PROJECT, import_selection, initialize, save_provider, start_job, state
 
 
 def serve(root, port):
@@ -64,6 +64,9 @@ def serve(root, port):
                 if self.headers.get_content_type() != 'application/json' or not 0 < size <= 16384:
                     raise ValueError('Expected a JSON request')
                 body = json.loads(self.rfile.read(size))
+                if self.path in ('/api/atlas/preview', '/api/atlas/import'):
+                    self.reply(200, import_selection(root, body, apply=self.path == '/api/atlas/import'))
+                    return
                 if not isinstance(body, dict) or not all(isinstance(v, str) for v in body.values()):
                     raise ValueError('Expected text fields')
                 if self.path == '/api/providers':

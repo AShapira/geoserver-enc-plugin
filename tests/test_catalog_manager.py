@@ -36,6 +36,39 @@ class ManagerTest(unittest.TestCase):
         manager.run_job(self.root, key, provider)
         return key
 
+    def test_atlas_selection_is_opt_in_atomic_and_repeatable(self):
+        selection = {'format': 'enc-source-selection-1', 'sources': ['antarctic', 'wallonia']}
+        initial = manager.state(self.root)['providers']
+        preview = manager.import_selection(self.root, selection)
+        self.assertFalse(any(s['exists'] for s in preview['sources']))
+        self.assertEqual(manager.state(self.root)['providers'], initial)
+        for invalid in ('unknown', 'linz'):
+            with self.assertRaises(ValueError):
+                manager.import_selection(self.root, dict(selection, sources=['antarctic', invalid]), apply=True)
+            self.assertEqual(manager.state(self.root)['providers'], initial)
+        manager.import_selection(self.root, selection, apply=True)
+        manager.initialize(self.root)
+        repeated = manager.import_selection(self.root, selection, apply=True)
+        self.assertTrue(all(s['exists'] for s in repeated['sources']))
+        state = manager.state(self.root)
+        self.assertEqual(len(state['providers']), len(initial) + 2)
+        self.assertEqual(state['jobs'], [])
+        antarctic = next(p for p in state['providers'] if p['id'] == 'ATLAS_antarctic')
+        self.assertEqual(antarctic['continents'], ['Antarctica'])
+        with self.assertRaises(ValueError):
+            manager.save_provider(self.root, 'https://example.org', 'Edited', antarctic['id'])
+        def write_exchange(url, destination):
+            self.assertEqual(url, 'https://charts.noaa.gov/ENCs/AQ_ENCs.zip')
+            with zipfile.ZipFile(destination, 'w') as archive:
+                archive.writestr('ENC_ROOT/CELL.000', b'base')
+
+        exchange = self.base/'exchange'
+        with patch('providers.download', write_exchange):
+            manager.acquire(self.root, antarctic, exchange)
+        provenance = json.loads((exchange/'exchange.json').read_text())
+        self.assertEqual(provenance['source'], antarctic['description'])
+        self.assertEqual(provenance['terms'], antarctic['terms'])
+
     def test_sources_snapshot_and_recovery(self):
         archive = self.base/'charts.zip'
         with zipfile.ZipFile(archive, 'w') as out:
@@ -100,7 +133,8 @@ class ManagerTest(unittest.TestCase):
         self.assertEqual(len(state['snapshots']), 1)
         self.assertEqual(state['jobs'][-1]['status'], 'failed')
 
-    def test_transfer_rejects_changed_content_runtime_and_cache_location(self):
+    def staged_catalog(self):
+        (self.folder/'exchange.json').write_text(json.dumps({'format':'enc-exchange-1', 'attribution':'Chart agency'}))
         digest = tree_digest(self.folder)
         runtime = {'gdal': 'test GDAL'}
         generation = generation_id(digest, runtime)
@@ -115,6 +149,7 @@ class ManagerTest(unittest.TestCase):
             db.execute("INSERT INTO cells VALUES('exchange/CELL.000')")
             db.execute('CREATE TABLE metadata(key TEXT,value TEXT)')
             db.execute("INSERT INTO metadata VALUES('archive_sha256',?)", (digest,))
+            db.execute("INSERT INTO metadata VALUES('format','enc-catalogue-1')")
         (directory/'cache').mkdir()
         for name in prepared.REPORTS - {'catalogue.sqlite'}:
             (directory/name).write_text('report')
@@ -123,6 +158,11 @@ class ManagerTest(unittest.TestCase):
                                  identity_path=canonical)
         snapshot.write_bytes(b'converted')
         snapshot.with_name(snapshot.stem+'-'+'a'*16+'.edges.sqlite').write_bytes(b'edges')
+        return directory, runtime
+
+    def test_transfer_rejects_changed_content_runtime_and_cache_location(self):
+        directory, runtime = self.staged_catalog()
+        workspace, generation = directory.parent.name, directory.name
         package = self.base/'transfer.zip'
         prepared.export(directory, package, 'My charts')
         target = self.base/'install'
@@ -148,3 +188,41 @@ class ManagerTest(unittest.TestCase):
                 prepared.install(damaged, workspace if change == 'content' else 'renamed', runtime, target)
         self.assertFalse((target/'renamed'/generation).exists())
         self.assertEqual(installed.stat().st_mtime_ns, timestamp)
+
+    def test_cache_only_transfer_from_existing_generation(self):
+        directory, runtime = self.staged_catalog()
+        workspace = directory.parent.name
+        index_checksum = prepared.sha(directory/'catalogue.sqlite')
+        full = self.base/'full.zip'
+        package = self.base/'cache.zip'
+        prepared.export(directory, full, 'Charts')
+        prepared.export(directory, package, 'Charts', cache_only=True)
+        with zipfile.ZipFile(package) as archive:
+            data = prepared.header(archive)
+            self.assertFalse(any(n.startswith('exchange/') for n in archive.namelist()))
+            self.assertEqual(json.loads(archive.read(prepared.PROFILE)), {'attribution': 'Chart agency'})
+        self.assertEqual(prepared.sha(directory/'catalogue.sqlite'), index_checksum)
+        self.assertNotEqual(data['generation'], directory.name)
+        target = self.base/'installation'
+        prepared.install(full, workspace, runtime, target)
+        with patch('prepared.cache_reader_revision', return_value='b'*16):
+            with self.assertRaisesRegex(ValueError, 'edge data revision'):
+                prepared.install(package, workspace, runtime, target)
+        installed = target/workspace/data['generation']
+        self.assertFalse(installed.exists())
+        with patch('prepared.cache_reader_revision', return_value='a'*16):
+            prepared.install(package, workspace, {**runtime, 'plugin':'updated-reader'}, target)
+            prepared.install(package, workspace, runtime, target)
+            with self.assertRaisesRegex(ValueError, 'Incompatible'):
+                prepared.install(package, workspace, {'gdal':'different converter'}, target)
+        self.assertFalse((installed/'exchange').exists())
+        with closing(sqlite3.connect(installed/'catalogue.sqlite')) as db:
+            key, = db.execute('SELECT cache_key FROM cells').fetchone()
+        self.assertTrue((installed/'cache'/(key+'.gpkg')).is_file())
+        self.assertTrue((target/workspace/directory.name/'exchange'/'CELL.000').is_file())
+
+        edge = next((directory/'cache').glob('*.edges.sqlite'))
+        edge.unlink()
+        with self.assertRaisesRegex(ValueError, 'edge data'):
+            prepared.export(directory, self.base/'incomplete.zip', 'Charts', cache_only=True)
+        self.assertFalse((self.base/'incomplete.zip').exists())

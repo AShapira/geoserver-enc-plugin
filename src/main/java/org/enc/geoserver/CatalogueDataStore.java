@@ -2,6 +2,7 @@ package org.enc.geoserver;
 
 import java.io.IOException;
 import java.io.Serializable;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import org.geotools.api.data.*;
@@ -59,12 +60,23 @@ final class CatalogueDataStore extends ContentDataStore {
         if(closed) throw new IOException("ENC catalogue is disposed");
         Lease lease=pool.get(cell.name());
         if(lease==null) {
-            Path snapshot=snapshots.get(cell.name());
-            if(snapshot==null) { snapshot=GdalCache.materialize(cell.source(),cache,executable,timeout);snapshots.put(cell.name(),snapshot); }
+            Path snapshot, metadata;
+            if(cell.cacheKey()!=null) {
+                snapshot=cache.resolve(cell.cacheKey()+".gpkg");
+                metadata=EdgeCache.target(snapshot);
+                if(!Files.isRegularFile(snapshot) || !Files.isRegularFile(metadata))
+                    throw new IOException("Missing prepared GeoPackage or edge data for cell "+cell.name());
+            } else {
+                snapshot=snapshots.get(cell.name());
+                if(snapshot==null) {
+                    snapshot=GdalCache.materialize(cell.source(),cache,executable,timeout);
+                    snapshots.put(cell.name(),snapshot);
+                }
+                metadata=EdgeCache.materialize(cell.source(),snapshot,executable,timeout);
+            }
             Map<String,Serializable> params=new HashMap<>();params.put("dbtype","geopkg");params.put("database",snapshot.toString());
             // Small pools per cell; total number of retained cell stores is bounded.
             params.put("max connections",2);params.put("min connections",0);
-            Path metadata=EdgeCache.materialize(cell.source(),snapshot,executable,timeout);
             lease=new Lease(new S57DataStore(new GeoPkgDataStoreFactory().createDataStore(params),metadata,depths));pool.put(cell.name(),lease);
         }
         lease.readers++;evict();return lease;

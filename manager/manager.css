@@ -35,3 +35,8 @@ input { width:100%; border:1px solid #8ca4ab; border-radius:.3rem; padding:.55re
 @media(max-width:720px) { main { grid-template-columns:minmax(0,1fr); margin:1rem auto; } nav { max-height:13rem; overflow:auto; } }
 .entry p, #name, #credit { overflow-wrap:anywhere; }
 details { margin-top:.55rem; } summary { color:#164957; cursor:pointer; }
+.atlas-tools { display:grid; gap:.6rem; margin:.9rem 0; justify-items:start; font-size:.93rem; }
+.atlas-tools a,#datasetLinks a,#atlasPreview a { color:#17665a; }
+#providers h3 { margin:.65rem .7rem 0; color:#455e65; font-size:.85rem; }
+#atlasPreview p,#atlasError { margin:.7rem 0; }
+#atlasError { color:#9a3221; }

@@ -1,6 +1,7 @@
 """Persistent provider library and background jobs for the local catalog manager."""
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
+from functools import cache
 import fcntl
 import json
 import os
@@ -48,12 +49,47 @@ def initialize(root):
                 id TEXT PRIMARY KEY, provider TEXT REFERENCES providers, created TEXT NOT NULL,
                 location TEXT NOT NULL, digest TEXT NOT NULL, cells INTEGER, generation TEXT,
                 package TEXT, checksum TEXT, bytes INTEGER);
+            CREATE TABLE IF NOT EXISTS cache_exports(
+                snapshot TEXT PRIMARY KEY REFERENCES snapshots(id), generation TEXT NOT NULL,
+                package TEXT NOT NULL, checksum TEXT NOT NULL, bytes INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS jobs(
                 id TEXT PRIMARY KEY, provider TEXT REFERENCES providers, action TEXT NOT NULL,
                 snapshot TEXT, created TEXT NOT NULL, status TEXT NOT NULL, error TEXT);
         """)
         db.executemany('INSERT OR IGNORE INTO providers VALUES(?,?,?,?)',
                        [(key, profile[0], profile[3], 'builtin') for key, profile in PROFILES.items()])
+
+
+@cache
+def atlas_sources():
+    records = json.loads((PROJECT/'manager/atlas/sources.json').read_text(encoding='utf-8'))
+    return {source['id']: source for source in records}
+
+
+def import_selection(root, selection, apply=False):
+    if not isinstance(selection, dict) or selection.get('format') != 'enc-source-selection-1':
+        raise ValueError('Choose an ENC Source Atlas selection file')
+    ids = selection.get('sources')
+    if not isinstance(ids, list) or not ids or not all(isinstance(key, str) for key in ids):
+        raise ValueError('Expected a list of selected source IDs')
+    sources = atlas_sources()
+    reviewed = []
+    with database(root) as db:
+        if apply:
+            db.execute('BEGIN IMMEDIATE')
+        for key in dict.fromkeys(ids):
+            source = sources.get(key)
+            if not source or not source.get('packages'):
+                raise ValueError(f'This manager has no importable atlas source named {key}')
+            # Custom providers use lowercase workspace IDs.
+            provider = 'ATLAS_' + key
+            exists = db.execute('SELECT 1 FROM providers WHERE id=?', (provider,)).fetchone()
+            if apply and not exists:
+                db.execute('INSERT INTO providers VALUES(?,?,?,?)',
+                           (provider, source['name'], source['access'], 'atlas'))
+            reviewed.append({'id': provider, 'name': source['name'], 'license': source['license'],
+                             'description': source['description'], 'exists': bool(exists)})
+    return {'sources': reviewed}
 
 
 def save_provider(root, location, name='', provider=None):
@@ -75,7 +111,7 @@ def save_provider(root, location, name='', provider=None):
     with database(root) as db:
         db.execute('BEGIN IMMEDIATE')
         if provider:
-            updated = db.execute("UPDATE providers SET name=?, location=?, kind=? WHERE id=? AND kind!='builtin'",
+            updated = db.execute("UPDATE providers SET name=?, location=?, kind=? WHERE id=? AND kind IN ('url','local')",
                                  (name, location, kind, provider))
             if not updated.rowcount:
                 raise ValueError('Select a custom provider to edit')
@@ -96,6 +132,8 @@ def acquire(root, provider, dest):
     location = provider['location']
     if provider['kind'] == 'builtin':
         prepare(dest, provider['id'])
+    elif provider['kind'] == 'atlas':
+        prepare(dest, atlas_source=atlas_sources()[provider['id'].removeprefix('ATLAS_')])
     else:
         local = Path(location)
         if provider['kind'] == 'local' and local.is_dir():
@@ -164,11 +202,17 @@ def run_job(root, job_id, provider, worker_lock=None):
                 statement = 'UPDATE snapshots SET generation=?, cells=?, package=NULL, checksum=NULL, bytes=NULL WHERE id=?'
             params = (generation, cells, snapshot['id'])
         else:
-            package = root/'exports'/f'{provider["id"]}-{job_id}.zip'
+            cache_only = action == 'export-cache-only'
+            suffix = '-cache-only' if cache_only else ''
+            package = root/'exports'/f'{provider["id"]}-{job_id}{suffix}.zip'
             print('Writing transfer package', flush=True)
-            checksum = export(parent/snapshot['generation'], package, provider['name'])
-            statement = 'UPDATE snapshots SET package=?, checksum=?, bytes=? WHERE id=?'
-            params = (str(package), checksum, package.stat().st_size, snapshot['id'])
+            checksum = export(parent/snapshot['generation'], package, provider['name'], cache_only=cache_only)
+            if cache_only:
+                statement = 'INSERT OR REPLACE INTO cache_exports(snapshot,generation,package,checksum,bytes) VALUES(?,?,?,?,?)'
+                params = (snapshot['id'], snapshot['generation'], str(package), checksum, package.stat().st_size)
+            else:
+                statement = 'UPDATE snapshots SET package=?, checksum=?, bytes=? WHERE id=?'
+                params = (str(package), checksum, package.stat().st_size, snapshot['id'])
     with database(root) as db:
         db.execute(statement, params)
         db.execute("UPDATE jobs SET status='complete' WHERE id=?", (job_id,))
@@ -193,9 +237,11 @@ def recover(root, db):
             orphan = parent/prefix
             if orphan.is_dir():
                 shutil.rmtree(orphan)
-        elif job['action'] == 'export':
+        elif job['action'] in ('export', 'export-cache-only'):
             parent = root/'exports'
             prefix = f'{job["provider"]}-{job["id"]}'
+            if job['action'] == 'export-cache-only':
+                prefix += '-cache-only'
             (parent/(prefix+'.zip')).unlink(missing_ok=True)
         else:
             continue
@@ -206,7 +252,7 @@ def recover(root, db):
 
 
 def start_job(root, provider_id, action, snapshot_id=None):
-    if action not in ('acquire', 'prepare', 'export'):
+    if action not in ('acquire', 'prepare', 'export', 'export-cache-only'):
         raise ValueError('Unknown catalog action')
     with job_lock(root) as lock:
         with database(root) as db:
@@ -219,7 +265,7 @@ def start_job(root, provider_id, action, snapshot_id=None):
                                       (snapshot_id, provider_id)).fetchone()
                 if not snapshot:
                     raise ValueError('Choose a saved exchange for this provider')
-                if action == 'export' and not snapshot['generation']:
+                if action in ('export', 'export-cache-only') and not snapshot['generation']:
                     raise ValueError('Prepare the catalog before exporting')
             job_id = uuid.uuid4().hex
             db.execute("INSERT INTO jobs VALUES(?,?,?,?,?,'running',NULL)",
@@ -246,8 +292,17 @@ def state(root):
         for p in providers:
             if p['kind'] == 'builtin':
                 p['attribution'] = PROFILES[p['id']][2]
+            if p['kind'] in ('atlas', 'builtin'):
+                source = atlas_sources().get(p['id'].removeprefix('ATLAS_'))
+                if source:
+                    p.update(continents=source['continents'], description=source['description'],
+                             license=source['license'], terms=source['terms'])
+                    p.setdefault('attribution', source.get('credit', source['publisher']))
         return {'dataDir': str(root), 'providers': providers,
-                'snapshots': [dict(row) for row in db.execute('SELECT * FROM snapshots ORDER BY rowid DESC')],
+                'snapshots': [dict(row) for row in db.execute("""
+                    SELECT s.*, e.package AS cache_package, e.checksum AS cache_checksum, e.bytes AS cache_bytes
+                    FROM snapshots s LEFT JOIN cache_exports e ON e.snapshot=s.id AND e.generation=s.generation
+                    ORDER BY s.rowid DESC""")],
                 'jobs': [dict(row) for row in db.execute('SELECT * FROM jobs ORDER BY rowid DESC')]}
 
 
