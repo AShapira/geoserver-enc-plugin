@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Live multi-region tests for the full-catalogue service."""
 import argparse
-from io import BytesIO
+from uuid import uuid4
 import json
 import math
 from pathlib import Path
@@ -9,7 +9,8 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from PIL import Image
+import numpy as np
+from osgeo import gdal
 
 REGIONS={'new-york':[-74.06,40.60,-73.94,40.75], 'san-francisco':[-122.55,37.74,-122.32,37.88],
          'chesapeake':[-76.50,36.88,-76.20,37.12], 'chicago':[-87.68,41.77,-87.48,41.97],
@@ -22,17 +23,56 @@ class BlankChartError(ValueError):
     pass
 
 
+def png_rgba(data, size):
+    """Decode only PNG, normalizing palette, grey and alpha into comparable RGBA pixels."""
+    if not data.startswith(b'\x89PNG\r\n\x1a\n'):
+        raise ValueError('Expected PNG: '+repr(data[:1800]))
+    path = f'/vsimem/enc-preview-{uuid4().hex}.png'
+    gdal.FileFromMemBuffer(path, data)
+    try:
+        with gdal.ExceptionMgr():
+            ds = gdal.OpenEx(path, gdal.OF_RASTER, allowed_drivers=['PNG'])
+            dimensions = (ds.RasterXSize, ds.RasterYSize)
+            if dimensions != size:
+                raise ValueError(f'Expected {size} chart, received {dimensions}')
+            band = ds.GetRasterBand(1)
+            table = band.GetColorTable()
+            if table is not None:
+                palette = np.array([table.GetColorEntry(i) for i in range(table.GetCount())], dtype=np.uint8)
+                return palette[band.ReadAsArray()]
+            bands = ds.ReadAsArray().reshape(ds.RasterCount, size[1], size[0])
+            if bands.dtype == np.uint16:
+                # PNG truecolor uses the high byte. Pillow's 16-bit grayscale
+                # conversion saturates intensity at 255.
+                bands = (bands.clip(max=255) if ds.RasterCount == 1 else bands >> 8).astype(np.uint8)
+            if ds.RasterCount <= 2:
+                gray = bands[0]
+                bits = int(band.GetMetadataItem('NBITS', 'IMAGE_STRUCTURE') or 8)
+                if bits < 8:
+                    gray = gray * (255 // (2**bits - 1))
+                rgb = (gray, gray, gray)
+            else:
+                rgb = bands[:3]
+            alpha = bands[-1] if ds.RasterCount in (2, 4) else band.GetMaskBand().ReadAsArray()
+            return np.dstack((*rgb, alpha))
+    finally:
+        gdal.Unlink(path)
+
+
+def check_png(data, size):
+    rgba = png_rgba(data, size)
+    # Pack RGB into integers so alpha-only variation cannot pass verification.
+    rgb = rgba[:, :, :3].astype(np.uint32)
+    colors = (rgb[:, :, 0] << 16) | (rgb[:, :, 1] << 8) | rgb[:, :, 2]
+    if np.unique(colors).size <= 10:
+        raise BlankChartError('Blank chart')
+
+
 def fetch(url,size):
     begin=time.monotonic()
     with urllib.request.urlopen(url,timeout=180) as response:
         data=response.read();headers=dict(response.headers)
-    if not data.startswith(b'\x89PNG'):
-        raise ValueError('Expected PNG: '+repr(data[:1800]))
-    image=Image.open(BytesIO(data)).convert('RGB');image.load()
-    if image.size != size:
-        raise ValueError(f'Expected {size} chart, received {image.size}')
-    if len(image.getcolors(size[0]*size[1])) <= 10:
-        raise BlankChartError('Blank chart')
+    check_png(data, size)
     return data,headers,round(time.monotonic()-begin,3)
 
 
@@ -64,7 +104,7 @@ def run(root,out):
     del reference['CRS']
     baseline,_,_=fetch(root+'/wms?'+urllib.parse.urlencode(reference),(800,600))
     data,_,_=fetch(root+'/wms?'+urllib.parse.urlencode(p),(800,600))
-    assert Image.open(BytesIO(data)).convert('RGBA').tobytes()==Image.open(BytesIO(baseline)).convert('RGBA').tobytes()
+    assert np.array_equal(png_rgba(data, (800,600)), png_rgba(baseline, (800,600)))
     results['wms_axis_order_equal']=True
     (out/'results.json').write_text(json.dumps(results,indent=2)+'\n')
     return results

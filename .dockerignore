@@ -17,7 +17,6 @@
 !cloud/artifacts/*
 !cloud/manager/
 !cloud/manager/*.sh
-!cloud/manager/*.lock
 !cloud/manager/*.Dockerfile
 !manager/
 !manager/**

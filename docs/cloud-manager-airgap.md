@@ -4,109 +4,84 @@ Use the **online manager** to acquire charts, prepare the catalog, export a cach
 
 ## Workstation and build inputs
 
-Use Linux/amd64 containers, Podman, a Compose provider, and a copy of this checkout including the binary under `cloud/artifacts`. The examples run in Bash from the repository root. For Windows with Podman Desktop, see the PowerShell instructions below. Allow space for all 12 runtime images, snapshots, prepared generations, installed generations, transfer ZIPs and tiles. NOAA's nationwide exchange is substantially larger than the individual inland sources.
+Use Linux/amd64 containers, Podman, a Compose provider, and a copy of this checkout including the binary under `cloud/artifacts`. The examples run in Bash from the repository root. For Windows with Podman Desktop, see the PowerShell instructions below. Allow space for all 12 runtime images, snapshots, prepared generations, installed generations, transfer ZIPs and tiles. In the verified amd64 build, the two-image rebuild archive occupied 3.07 GiB and the 12-image runtime archive occupied 5.48 GiB, before adding chart ZIPs. NOAA's nationwide exchange is substantially larger than the individual inland sources.
+
+The manager build uses two pinned **linux/amd64** images and the repository checkout. The build runs with networking disabled. All Python and native dependencies come from the images.
 
 | Input | Used for |
 | --- | --- |
-| GeoServer Cloud WMS **3.0.0**, amd64 manifest `sha256:f9a8ef21edecb76fcbcb58b115fece795782967b8fa66cd6d8db134d326c8059` | Manager base. It supplies Ubuntu 26.04 (resolute), Java 25 and the Cloud/GeoTools library classpath. |
-| `python3`, `gdal-bin`, `gdal-data`, `python3-gdal`, `python3-pil` | HTTP manager and SQLite, S-57 conversion, Python GDAL bindings and PNG verification. The full amd64 installation transaction includes 116 new or upgraded Debian packages with versions and SHA-256 in [amd64.lock](../cloud/manager/amd64.lock). |
-| [Compiled Cloud plugin and checksum](../cloud/artifacts/) | The manager and five Cloud service images use the same JAR. It contains the cache reader, styles and viewer. |
-| Repository scripts, manager UI, cache recipe and inland dictionaries | Copied by the [manager Dockerfile](../cloud/manager/manager.Dockerfile). |
+| `ghcr.io/osgeo/gdal:ubuntu-full-3.13.3` | Final base. Supplies Python, SQLite, NumPy, S-57 conversion, the chart dictionaries, and the GDAL PNG driver for map verification. |
+| `docker.io/geoservercloud/geoserver-cloud-wms:3.0.0` | Supplies the complete Java runtime and the Cloud libraries needed by the ENC edge-cache helper. |
+| [Compiled Cloud plugin and checksum](../cloud/artifacts/) and the checkout | The build verifies the JAR, adds the manager scripts and UI, and builds the inland chart dictionaries. |
 
-Mirror the Python bindings **as Ubuntu packages** alongside their native libraries. An Artifactory PyPI mirror alone cannot supply the GDAL executables, data files, native ABI or Java runtime. The manager build uses zero pip packages, Maven artifacts or compiler downloads.
+The manager needs no Debian package bundle, APT or PyPI repository, compiler, or Pillow installation. Use the same finished manager image on both workstations. When upgrading from the GDAL 3.12.2 manager, prepare the saved exchanges again and export fresh ZIPs. The installer checks the GDAL version, dictionaries, and conversion recipe in each package.
 
-## A. Build on the isolated network using Artifactory
+## A. Build with images mirrored in Artifactory
 
-1. In the connected environment, populate the internal OCI repository with the pinned linux/amd64 WMS image. Preserve its manifest digest when mirroring. Populate a signed Artifactory Debian repository with the exact package versions in the lock, including dependencies from Ubuntu resolute main/universe and updates/security as applicable. Retain a snapshot or a local repository so superseded versions stay available. Replicate the repository **and its signed index** into the isolated network. Obtain its URL, suite, components and trusted signing-key fingerprint from the administrator. [JFrog Debian repositories](https://docs.jfrog.com/artifactory/docs/debian-repositories)
-2. Inside the isolated network, configure the Podman engine to trust the registry's HTTPS issuer. For a private CA on Linux, install the approved PEM at `/etc/containers/certs.d/<registry-host[:port]>/ca.crt` on the machine running Podman. Use `podman login registry.example.internal` if required. Choose the registry's actual repository path, then pull from the **internal** registry.
+Mirror both OCI images into the internal registry, preserving the following amd64 manifest digests. Substitute your internal repository paths. On the Podman machine, configure registry HTTPS trust (for a private CA, install the approved PEM at `/etc/containers/certs.d/<registry-host[:port]>/ca.crt`) and run `podman login registry.example.internal` if required. Pull **both** images before the offline build.
 
 ```bash
-export BASE_IMAGE='registry.example.internal/enc/geoserver-cloud-wms:3.0.0@sha256:f9a8ef21edecb76fcbcb58b115fece795782967b8fa66cd6d8db134d326c8059'
-podman pull --platform linux/amd64 "$BASE_IMAGE"
-podman image inspect --format '{{.Architecture}} {{.Digest}}' "$BASE_IMAGE"
-(cd cloud/artifacts && sha256sum -c gs-s57-cloud-3.0.0.jar.sha256)
+export GDAL_IMAGE='registry.example.internal/enc/gdal:ubuntu-full-3.13.3@sha256:a1d85cd27aeb14a7644cb78e9286cddebb7e1eb4c82caaa987fc9226941e71a2'
+export GEOSERVER_WMS_IMAGE='registry.example.internal/enc/geoserver-cloud-wms:3.0.0@sha256:f9a8ef21edecb76fcbcb58b115fece795782967b8fa66cd6d8db134d326c8059'
+podman pull --platform linux/amd64 "$GDAL_IMAGE"
+podman pull --platform linux/amd64 "$GEOSERVER_WMS_IMAGE"
+podman image inspect --format '{{.Architecture}} {{.Digest}}' "$GDAL_IMAGE" "$GEOSERVER_WMS_IMAGE"
 ```
 
-3. Create a private directory outside the checkout, for example `~/enc-build-secrets` (mode 0700). Save the repository configuration as `artifactory.sources` in this directory. The following example uses a virtual repository preserving Ubuntu's suites. Match the values advertised by your internal repository. For a local snapshot with one suite, list only that suite.
+From the checkout root, run the [build and smoke check](#build-and-smoke-check) below. The build needs no repository credentials.
 
-```text
-Types: deb
-URIs: https://packages.example.internal/artifactory/ubuntu-virtual
-Suites: resolute resolute-updates resolute-security
-Components: main universe
-Architectures: amd64
-Signed-By: /tmp/enc-archive.gpg
-```
+## B. Transfer build inputs into a fully disconnected network
 
-4. Save the trusted binary OpenPGP public keyring as `archive.gpg`. For an ASCII-armored key, inspect its fingerprint and use `gpg --dearmor --output archive.gpg archive.asc`. For a repository preserving Ubuntu's original signatures, set `Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg` and omit the `apt_key` secret. If the repository requires authentication, create a mode-0600 `apt.auth` in the private directory using the following APT auth.conf syntax. Keep tokens out of the URL, Dockerfile, Compose environment and build arguments.
-
-```text
-machine packages.example.internal/artifactory/ubuntu-virtual
-login REPLACE_WITH_READ_ONLY_USER
-password REPLACE_WITH_READ_ONLY_TOKEN
-```
-
-5. Build locally. Include the `apt_ca` secret for a private HTTPS CA and `apt_auth` for authenticated APT access. Omit optional secret arguments when their files are unnecessary. The registry trust in step 2 and APT's HTTPS trust inside the build are separate. Build secrets are mounted for one instruction. APT checks the signed metadata and the build checks every downloaded artifact against the lock before installation.
+On a connected Linux/amd64 machine, run the following from the source revision you intend to deploy. Use an empty kit directory. The local tags let the destination build from the saved image identities after loading.
 
 ```bash
-secrets_dir="$HOME/enc-build-secrets"
-podman build --pull=never --build-arg BASE_IMAGE="$BASE_IMAGE" \
-  --build-arg DEPENDENCY_SOURCE=mirror \
-  --secret "id=apt_sources,src=$secrets_dir/artifactory.sources" \
-  --secret "id=apt_key,src=$secrets_dir/archive.gpg" \
-  --secret "id=apt_auth,src=$secrets_dir/apt.auth" \
-  --secret "id=apt_ca,src=$secrets_dir/ca.pem" \
-  -f cloud/manager/manager.Dockerfile -t localhost/enc-manager:3.0.0 .
+kit=/path/to/rebuild
+mkdir -p "$kit"
+gdal='ghcr.io/osgeo/gdal:ubuntu-full-3.13.3@sha256:a1d85cd27aeb14a7644cb78e9286cddebb7e1eb4c82caaa987fc9226941e71a2'
+wms='docker.io/geoservercloud/geoserver-cloud-wms:3.0.0@sha256:f9a8ef21edecb76fcbcb58b115fece795782967b8fa66cd6d8db134d326c8059'
+podman pull --platform linux/amd64 "$gdal"
+podman pull --platform linux/amd64 "$wms"
+podman tag "$gdal" localhost/enc-build-gdal:3.13.3
+podman tag "$wms" localhost/enc-build-wms:3.0.0
+podman save --multi-image-archive -o "$kit/build-images.tar" localhost/enc-build-gdal:3.13.3 localhost/enc-build-wms:3.0.0
+git archive --format=tar -o "$kit/source.tar" HEAD
+(cd "$kit" && sha256sum build-images.tar source.tar > SHA256SUMS)
 ```
 
-For a version resolution error, locate the missing package/version in the lock and add it to the signed internal snapshot. For a TLS error, check the hostname and CA on the side making the request. A hash mismatch means the package bytes differ from the approved build inputs.
-
-## B. Build with no network access during the build
-
-On a connected Linux/amd64 staging machine, obtain the exact base and use its APT database to download the locked native closure into an empty folder. Retain the image archive, dependency folder and source checkout together. Obtain the checksum manifest over your trusted transfer channel.
-
-```bash
-base='docker.io/geoservercloud/geoserver-cloud-wms:3.0.0@sha256:f9a8ef21edecb76fcbcb58b115fece795782967b8fa66cd6d8db134d326c8059'
-podman pull "$base"
-export BASE_IMAGE="$base"
-mkdir -p /path/to/rebuild
-cloud/manager/stage-debs.sh /path/to/rebuild/debs
-podman tag "$base" localhost/enc-wms-base:3.0.0
-podman save -o /path/to/rebuild/wms-base.tar localhost/enc-wms-base:3.0.0
-(cd /path/to/rebuild && sha256sum wms-base.tar debs/*.deb > SHA256SUMS)
-git archive --format=tar -o /path/to/rebuild/source.tar HEAD
-(cd /path/to/rebuild && sha256sum source.tar >> SHA256SUMS)
-```
-
-In the air gap, verify before loading, extract the checkout, and run the build from its root. This path also works when the base was pulled from internal Artifactory and the locked debs were transferred independently.
+Transfer this kit and verify its checksums against a trusted copy. Inside the isolated network:
 
 ```bash
 kit=/path/to/rebuild
 (cd "$kit" && sha256sum -c SHA256SUMS)
-podman load -i "$kit/wms-base.tar"
+podman load -i "$kit/build-images.tar"
 mkdir -p ~/enc-cloud-src
 tar -xf "$kit/source.tar" -C ~/enc-cloud-src
 cd ~/enc-cloud-src
-podman build --pull=never --network none --build-arg BASE_IMAGE=localhost/enc-wms-base:3.0.0 \
-  -v "$kit/debs:/run/enc-debs:ro" -f cloud/manager/manager.Dockerfile \
-  -t localhost/enc-manager:3.0.0 .
+export GDAL_IMAGE=localhost/enc-build-gdal:3.13.3
+export GEOSERVER_WMS_IMAGE=localhost/enc-build-wms:3.0.0
 ```
 
-Check either image independently of Cloud. Expect Python, the S-57 and GPKG drivers, four cache runtime fields and a 16-hex-character edge revision.
+## Build and smoke check
+
+Run in the repository root using the two image references set in A or B. For a connected build using the upstream images, pull the pinned upstream references shown in B and set `GDAL_IMAGE="$gdal"` and `GEOSERVER_WMS_IMAGE="$wms"`.
 
 ```bash
+podman build --platform linux/amd64 --pull=never --network none --format docker \
+  --build-arg GDAL_IMAGE="$GDAL_IMAGE" --build-arg GEOSERVER_WMS_IMAGE="$GEOSERVER_WMS_IMAGE" \
+  -f cloud/manager/manager.Dockerfile -t localhost/enc-manager:3.0.0 .
 podman run --rm --pull=never --network none --entrypoint sh localhost/enc-manager:3.0.0 -ec '
-  python3 --version
-  ogrinfo --format S57 >/dev/null
-  ogrinfo --format GPKG >/dev/null
   cd /opt/enc/scripts
+  python3 -c "from osgeo import gdal; assert all(gdal.GetDriverByName(d) for d in (\"S57\",\"GPKG\",\"SQLite\",\"PNG\"))"
   python3 -c "from prepared import runtime,cache_reader_revision; print(runtime(),cache_reader_revision())"
 '
+podman image inspect --format '{{.Id}}' localhost/enc-manager:3.0.0
 ```
+
+Expect GDAL 3.13.3, dictionary hashes, and a 16-character edge revision. Distribute this finished image in the runtime kit to give both managers the same image ID. After loading a new image at the existing tag, rerun your stack's Compose command with `up -d --force-recreate manager` to replace the manager container and retain its volumes.
 
 ## Start the online manager and Cloud
 
-Build the manager using A or B. For the initial online build you can also run B's staging and build commands on the same machine. Prepare the tagged service bases and infrastructure images once. The service build adds the checked-in JAR to REST, WMS, WFS, Web UI and GWC, and adds the viewer route to the tagged config server.
+Build the manager using the instructions above. Prepare the tagged service bases and infrastructure images once. The service build adds the checked-in JAR to REST, WMS, WFS, Web UI and GWC, and adds the viewer route to the tagged config server.
 
 ```bash
 for svc in wms rest webui wfs gwc config gateway; do
@@ -141,7 +116,7 @@ On the online machine, create the **one-time runtime kit** in an empty folder. I
 cloud/manager/save-images.sh /path/to/new/cloud-kit
 ```
 
-Transfer the kit to the isolated workstation. Check the SHA256SUMS file against a trusted copy. Load using the same Podman account and machine that will run Compose. If building the manager locally, load the infrastructure kit **first**, then build and tag the local manager using A or B.
+Transfer the kit to the isolated workstation. Check the SHA256SUMS file against a trusted copy. Load using the same Podman account and machine that will run Compose. The runtime kit supplies the prebuilt manager. The two-image kit in B is needed only for rebuilding it from source.
 
 ```bash
 cd /path/to/cloud-kit
@@ -164,7 +139,7 @@ Persistent, project-scoped volumes hold the manager library, staging data, insta
 
 ## Windows PowerShell with Podman Desktop
 
-Use the **rootless** account of a running Linux/amd64 Podman machine and a Compose provider. In the Windows acceptance run, the rootful connection built the image but could not resolve service names on the internal network. The rootless connection provided service discovery and localhost forwarding. Keep the checkout on the guest Linux filesystem for executable bits and line endings. Place the kit, chart transfer folder and optional deb bundle on an accessible Windows drive. For a WSL-backed Podman machine, `C:\ENC` appears as `/mnt/c/ENC`. In the following PowerShell example replace the machine name and paths with your own. Use the same account/connection for the build, image load and Compose. [Podman machine mounts](https://docs.podman.io/en/latest/markdown/podman-machine-init.1.html)
+Use the **rootless** account of a running Linux/amd64 Podman machine and a Compose provider. In the Windows acceptance run, the rootful connection built the image but could not resolve service names on the internal network. The rootless connection provided service discovery and localhost forwarding. Keep the checkout on the guest Linux filesystem for executable bits and line endings. Place the kit, chart transfer folder and optional build-image archive on an accessible Windows drive. For a WSL-backed Podman machine, `C:\ENC` appears as `/mnt/c/ENC`. In the following PowerShell example replace the machine name and paths with your own. Use the same account/connection for the build, image load and Compose. [Podman machine mounts](https://docs.podman.io/en/latest/markdown/podman-machine-init.1.html)
 
 ```powershell
 $Machine = 'podman-machine-default'
@@ -176,7 +151,7 @@ New-Item -ItemType Directory -Force C:\ENC\transfer | Out-Null
 podman machine ssh --username $GuestUser $Machine
 ```
 
-At that **Linux shell prompt**, use A or B above. For B set `kit=/mnt/c/ENC/rebuild`. For A keep the APT secrets in the guest account's private directory and configure registry CA trust in the guest. Run the Bash smoke check in that same shell. Use the full Linux Podman client there for build bind mounts and secrets. [Podman build options](https://docs.podman.io/en/stable/markdown/podman-build.1.html)
+At that **Linux shell prompt**, use A or B above. For B set `kit=/mnt/c/ENC/rebuild`. For A configure registry CA trust in the guest and use the internal OCI image references. Run the Bash smoke check in that same shell. Run the build and Compose with the same guest account so they share the local image store. [Podman build options](https://docs.podman.io/en/stable/markdown/podman-build.1.html)
 
 To run the prebuilt offline stack entirely from PowerShell, prepare `C:\ENC\cloud-kit` and edit `C:\ENC\airgapped.env` from the kit's template. Set `ENC_TRANSFER=/mnt/c/ENC/transfer` for guest-side Compose. The following commands invoke the **guest's** Compose provider. Check `podman compose version` in the guest before disconnecting, or stage the provider with your workstation software. If the provider is installed only on Windows, use Windows-side `podman compose` with the local paths to the two YAML files and env file, and set the transfer bind source to the path supported by that provider.
 
@@ -193,19 +168,20 @@ Copy subsequent ZIP/sidecar pairs in Explorer to `C:\ENC\transfer`. The browser 
 
 The service images and manager consume [the released JAR and SHA-256](../cloud/artifacts/). To rebuild it after Java or portrayal changes, preload the two pinned images listed in [jar.Dockerfile](../cloud/manager/jar.Dockerfile), then run `cloud/manager/rebuild-jar.sh` from the checkout. This compiles against the actual 3.0.0 service libraries and uses fixed timestamps and sorted entries. Rebuild all five service images and the manager together, then produce a new infrastructure kit.
 
-## Acceptance results, 30 November 2026
+## Verified deployment with GDAL 3.13.3
 
-Two separate Linux Podman projects received the same transfer ZIPs. The destination had a fresh PostgreSQL catalog, private volumes and an internal-only network. Its five GeoServer readers had read-only mounts for installed charts. A separate Windows WSL-backed Podman Desktop machine loaded the 12-image kit and rebuilt the manager from the base and deb bundle with networking disabled. PowerShell reached its rootless manager and gateway over Windows localhost and deployed all three packages from a Windows transfer directory.
+On 2026-11-30, the online Linux manager prepared and tested three cache-only packages against GeoServer Cloud 3.0.0. A fresh rootless Windows Podman Desktop stack loaded the 12-image runtime kit and deployed those exact ZIPs from a Windows transfer folder on its internal container network. Both deployments used manager image ID `dd7e20e28169ad4e20f7de8a77119967964dc347ffacbfaea9e4351d4cbe5d4f`. Each ZIP contained zero original exchange cells.
 
-| Transfer | Delivered base files | Unique indexed cells | Verified package SHA-256 |
+| Delivery | Base files | Unique cells | SHA-256 of tested ZIP |
 | --- | ---: | ---: | --- |
-| NOAA US5NY1AI with its .001 update | 1 | 1 | `f0e70a8a11d2d678c7d003f48e16d00e77a443ea419dea7c6842e5ed5921a5e0` |
-| Walloon waterways | 33 | 33 | `75146fb861395716e59e74e7ca1106aa4fe14bcd7e4c0f0578dacca12cb70ad9` |
-| Czech waterways | 61 | 60 | `613dd55bbf69f35116a9b0556c352dc81a566764110a4c068c1a481b9ee32a21` |
+| NOAA US5NY1AI with its .001 update | 1 | 1 | `2d1beba8b675dbdca179cae9261a0c4e8b5f91f11adf11b6f28fef7b2f71948c` |
+| Walloon inland waterways | 33 | 33 | `480ad150ef13f201c8af0490aeb1d4adfa178519c58f3b3e3bc83c7aefe1f2e5` |
+| Czech Elbe and Vltava waterways | 61 | 60 | `8e4426b1e69c577f927c03be6b51155b3067fce1931726da2eaa9c827d9dcaaf` |
 
-The Czech delivery included two filenames for one byte-identical chart. The manager preserved both originals in its acquisition snapshot and indexed the unique update chain once. Each ZIP contained zero exchange files. Package SHA-256 identifies the specific export in this test. A new export has its own checksum.
+The Czech delivery contained two filenames for one byte-identical chart. The checksums above identify these particular exports. Use the online receipt for your own transfer.
 
-- All three workspaces returned WFS features and distinct day, dusk and night WMS and WMTS images. Each palette's WMS and WMTS image hashes matched between the two Linux stacks. After tile truncation, each NOAA sample palette returned a WMTS `MISS` followed by a byte-identical `HIT`.
-- All three packages passed again after the manager and Cloud services restarted. Browser checks covered package review, mode-specific actions and visible chart previews.
-- A deliberately incorrect ZIP checksum failed before publication. A replacement with an empty preview rolled back. A valid replacement and an intentional return to the earlier ZIP both passed. Killing the manager during a replacement left an interrupted job. The next deployment recovered the journal and verified the original chart.
-- Both build paths passed. The mirror test used a private signed APT fixture with HTTPS, a private CA and basic authentication. Customer Artifactory URLs, tokens, and LAN firewall policies are site-specific and were outside this test. An independent clean JAR rebuild produced the checked-in SHA-256.
+- Both stacks returned WFS features for each delivery. All nine WMS images and nine WMTS tiles (day, dusk and night for each workspace) matched byte-for-byte across stacks. Each tile returned a cache miss followed by a hit. The manager's three day previews matched the WMS response hashes.
+- The Windows manager rejected an incorrect ZIP checksum. A replacement package that rendered a blank chart triggered rollback. GeoServer's REST API confirmed the store pointed at the previous generation, and redeploying the original ZIP succeeded.
+- The manager built with networking disabled on Linux and again inside the rootless Windows Podman machine using the two archived input images and the source tree. The rebuilt image reported GDAL 3.13.3 and Java edge-cache revision `454147d47262ab60`. The Artifactory commands use example registry paths. Registry credentials, private CA trust and site network access require verification at your installation.
+
+The [v0.8.0 deployment guide](https://github.com/AShapira/geoserver-enc-plugin/blob/v0.8.0/docs/cloud-manager-airgap.md) records the previous GDAL 3.12.2 acceptance run.
