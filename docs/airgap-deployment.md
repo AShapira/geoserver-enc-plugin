@@ -1,5 +1,7 @@
 # Transfer the S-57 extension and chart service
 
+For the containerized manager and GeoServer Cloud **3.0.0**, follow [Build, test and deploy cache-only ENC packages](cloud-manager-airgap.md). The guide covers Windows Podman Desktop, Artifactory and fully disconnected builds.
+
 On the connected machine run the exporter from the source checkout. The default transfer includes both standalone plugin ZIPs, the source and operator kit, the stock OSGeo 3.0.2 GDAL image and the matching operator image. The optional builder export also contains the JDK/Maven/GDAL builder and its populated Maven repository. Use matching Linux CPU architectures on both machines.
 
 ```bash

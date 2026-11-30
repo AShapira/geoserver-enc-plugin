@@ -1,0 +1,156 @@
+# Shared GeoServer Cloud 3.0.0 services. Apply one deployment overlay.
+x-env: &env
+  SPRING_PROFILES_ACTIVE: pgconfig
+  SPRING_PROFILES_INCLUDE: config-first
+  CONFIG_SERVER_URL: http://config:8080
+  GEOSERVER_BASE_PATH: /geoserver/cloud
+  GEOSERVER_DATA_DIR: /opt/app/data_directory
+  GEOWEBCACHE_CACHE_DIR: /data/geowebcache
+  GEOSERVER_ADMIN_USERNAME: admin
+  GEOSERVER_ADMIN_PASSWORD: ${GEOSERVER_PASSWORD:?}
+  RABBITMQ_USER: geoserver
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+  JAVA_OPTS: -Xms128m -Xmx950m -Denc.installStyles=false
+x-service: &service
+  pull_policy: never
+  user: '1000:1000'
+  environment: *env
+  volumes:
+    - installed:/srv/enc/catalogues:ro
+    - resources:/opt/app/data_directory
+    - tiles:/data/geowebcache
+  depends_on:
+    init-volumes: {condition: service_completed_successfully}
+    config: {condition: service_healthy}
+    consul: {condition: service_healthy}
+    geodatabase: {condition: service_healthy}
+  networks: [backend]
+  mem_limit: 1600m
+  cpus: 2
+services:
+  init-volumes:
+    pull_policy: never
+    image: docker.io/library/alpine:3.24.0
+    command: [sh, -ec, 'chown 1000:1000 /cache /config /tiles']
+    volumes: [installed:/cache, resources:/config, tiles:/tiles]
+    network_mode: none
+  geodatabase:
+    pull_policy: never
+    image: docker.io/postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: geoserver
+      POSTGRES_DB: geoserver
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes: [database:/var/lib/postgresql/data]
+    networks: [backend]
+    healthcheck:
+      test: [CMD, pg_isready, -U, geoserver, -d, geoserver]
+      interval: 5s
+      retries: 40
+  rabbitmq:
+    hostname: rabbitmq
+    volumes: [rabbitdata:/var/lib/rabbitmq]
+    pull_policy: never
+    image: docker.io/library/rabbitmq:4.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: geoserver
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
+    networks: [backend]
+    healthcheck:
+      test: [CMD, su-exec, rabbitmq, rabbitmq-diagnostics, -q, ping]
+      interval: 5s
+      retries: 40
+  consul:
+    pull_policy: never
+    image: docker.io/hashicorp/consul:1.22.5
+    command: agent -server -bootstrap-expect=1 -client=0.0.0.0 -data-dir=/consul/data
+    networks: [backend]
+    healthcheck:
+      test: [CMD, consul, info]
+      interval: 5s
+      retries: 40
+  config:
+    pull_policy: never
+    image: localhost/enc-cloud-config:3.0.0
+    environment:
+      SPRING_PROFILES_ACTIVE: native
+      CONFIG_NATIVE_PATH: file:/etc/geoserver
+      JAVA_OPTS: -Xms64m -Xmx256m
+      RABBITMQ_USER: geoserver
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      SPRING_CLOUD_CONFIG_SERVER_OVERRIDES_PGCONFIG_HOST: geodatabase
+      SPRING_CLOUD_CONFIG_SERVER_OVERRIDES_PGCONFIG_PORT: 5432
+      SPRING_CLOUD_CONFIG_SERVER_OVERRIDES_PGCONFIG_DATABASE: geoserver
+      SPRING_CLOUD_CONFIG_SERVER_OVERRIDES_PGCONFIG_SCHEMA: pgconfig
+      SPRING_CLOUD_CONFIG_SERVER_OVERRIDES_PGCONFIG_USERNAME: geoserver
+      SPRING_CLOUD_CONFIG_SERVER_OVERRIDES_PGCONFIG_PASSWORD: ${POSTGRES_PASSWORD:?}
+      SPRING_CLOUD_CONFIG_SERVER_OVERRIDES_PGCONFIG_INITIALIZE: 'true'
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+    networks: [backend]
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8081/actuator/health]
+      interval: 5s
+      retries: 40
+  gateway:
+    pull_policy: never
+    image: docker.io/geoservercloud/geoserver-cloud-gateway:3.0.0
+    environment:
+      <<: *env
+      SPRING_PROFILES_ACTIVE: ''
+      JAVA_OPTS: -Xms64m -Xmx256m
+    depends_on:
+      config: {condition: service_healthy}
+      consul: {condition: service_healthy}
+    networks: [backend]
+    ports: ['${ENC_GATEWAY_BIND:-127.0.0.1}:${ENC_PORT:-18732}:8080']
+  rest:
+    <<: *service
+    image: localhost/enc-cache-rest:3.0.0
+    environment:
+      <<: *env
+      JAVA_OPTS: -Xms128m -Xmx950m -Denc.installStyles=true
+  wms:
+    <<: *service
+    image: localhost/enc-cache-wms:3.0.0
+  webui:
+    <<: *service
+    image: localhost/enc-cache-webui:3.0.0
+  wfs:
+    <<: *service
+    image: localhost/enc-cache-wfs:3.0.0
+  gwc:
+    <<: *service
+    image: localhost/enc-cache-gwc:3.0.0
+  manager:
+    image: localhost/enc-manager:3.0.0
+    pull_policy: never
+    user: '0:0'
+    healthcheck:
+      test: [CMD-SHELL, 'curl -fsS "http://127.0.0.1:$${ENC_MANAGER_PORT}/" >/dev/null']
+      interval: 15s
+      retries: 5
+    environment:
+      ENC_MANAGER_PORT: ${ENC_MANAGER_PORT:-18765}
+      GEOSERVER_URL: http://gateway:8080/geoserver/cloud
+      GEOSERVER_PUBLIC_URL: ${GEOSERVER_PUBLIC_URL:-http://127.0.0.1:18732/geoserver/cloud}
+      GEOSERVER_PASSWORD: ${GEOSERVER_PASSWORD:?}
+      GEOSERVER_DATA_DIR: /opt/app/data_directory
+    ports: ['127.0.0.1:${ENC_MANAGER_PORT:-18765}:${ENC_MANAGER_PORT:-18765}']
+    volumes:
+      - installed:/srv/enc/catalogues
+      - resources:/opt/app/data_directory
+      - library:/library
+      - staging:/opt/enc-cache/catalogues
+    networks: [backend]
+volumes:
+  database:
+  rabbitdata:
+  installed:
+  library:
+  staging:
+  resources:
+  tiles:
+networks:
+  backend:
+    internal: true

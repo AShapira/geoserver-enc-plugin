@@ -2,7 +2,7 @@
 const el = id => document.getElementById(id);
 let library, providerId, selectedJob, editing, revision, submitting = false;
 let refreshSequence = 0;
-const labels = {acquire: 'Acquire exchange', prepare: 'Prepare catalog', export: 'Export for transfer', 'export-cache-only': 'Export cache only'};
+const labels = {'test-package':'Test package', 'deploy-package':'Deploy package', acquire: 'Acquire exchange', prepare: 'Prepare catalog', export: 'Export for transfer', 'export-cache-only': 'Export cache only'};
 const date = text => new Date(text).toLocaleString();
 function node(tag, text, style) {
   const item = document.createElement(tag);
@@ -116,17 +116,63 @@ el('providerForm').onsubmit = async event => {
   } catch (e) { error(e.message, 'formError'); }
   finally { save.disabled = false; }
 };
-async function start(action, snapshot) {
+async function start(action, snapshot, sha256, current) {
   if (submitting) return;
   submitting = true;
   error('');
   try {
     const body = {action, provider:providerId};
+    if (sha256) Object.assign(body, {sha256, current});
     if (snapshot) body.snapshot = snapshot;
     selectedJob = (await request('/api/jobs', body)).id;
     await refresh();
   } catch (e) { error(e.message); }
   finally { submitting = false; }
+}
+async function reviewPackage(name) {
+  try {
+    const item = await request('/api/packages/inspect', {name});
+    el('packageTitle').textContent = item.title;
+    el('packageSummary').textContent = 'Workspace '+item.workspace+' · '+item.cells+' cells'+
+      (item.attribution ? ' · '+item.attribution : '')+' · Generation '+item.generation+
+      (item.current ? ' · Currently deployed '+item.current : ' · New workspace');
+    el('packageChecksum').textContent = item.sha256;
+    const action = library.mode === 'online' ? 'test-package' : 'deploy-package';
+    el('packageApply').textContent = labels[action];
+    el('packageApply').onclick = () => { el('packageDialog').close(); start(action, name, item.sha256, item.current); };
+    el('packageDialog').showModal();
+  } catch (e) { error(e.message); }
+}
+el('packageCancel').onclick = () => el('packageDialog').close();
+function renderTransfers(active) {
+  const offline = library.mode === 'airgapped';
+  document.querySelector('aside').hidden = offline;
+  document.querySelector('main').classList.toggle('airgapped', offline);
+  el('detail').hidden = offline;
+  el('exchanges').hidden = offline;
+  el('transfer').hidden = library.mode === 'standalone';
+  const list = el('packages');
+  list.replaceChildren();
+  for (const name of library.packages) {
+    const row = node('p', '', 'entry');
+    row.append(node('code', name), ' ', button('Review package', () => reviewPackage(name), Boolean(active)));
+    list.append(row);
+  }
+  if (!library.packages.length) list.append(node('p', 'Copy the cache-only ZIP and its .sha256 file into the transfer folder.', 'empty'));
+  const receipts = el('receipts');
+  receipts.replaceChildren();
+  for (const item of library.receipts) {
+    const info = node('div', '', 'entry'), preview = node('img', '');
+    preview.src = '/api/previews/'+item.workspace+'?generation='+item.generation;
+    preview.alt = item.title+' day palette';
+    const details = node('details', '');
+    details.append(node('summary', 'Verified generation and package checksum'),
+                   node('p', 'Generation'), node('code', item.generation),
+                   node('p', 'Package SHA-256'), node('code', item.sha256));
+    info.append(node('h3',item.title), node('p','Verified WFS, WMS and WMTS · '+item.workspace), details, preview,
+                externalLink('Open chart viewer',library.publicUrl+'/enc/viewer/index.html'));
+    receipts.append(info);
+  }
 }
 function render() {
   const p = current();
@@ -152,6 +198,9 @@ function render() {
       nav.append(choice);
     }
   }
+  if (library.mode === 'online') {
+    el('locationHelp').textContent = 'Use a direct ZIP download URL or a file or folder under /input.';
+  }
   el('detail').hidden = false;
   el('name').textContent = p.name;
   el('source').textContent = p.location;
@@ -176,13 +225,14 @@ function render() {
                    node('p', 'Saved exchange'), node('code', library.dataDir+'/snapshots/'+s.id),
                    node('p', 'Exchange SHA-256'), node('code', s.digest));
     if (s.generation) {
-      details.append(node('p', 'Prepared catalog'), node('code', library.dataDir+'/catalogues/'+p.id+'/'+s.generation));
+      details.append(node('p', 'Prepared catalog'), node('code', library.catalogueDir+'/'+p.id+'/'+s.generation));
     }
     item.append(row, node('p', s.location, 'muted'), details);
     const actions = node('div', '', 'actions');
     actions.append(button('Prepare catalog', () => start('prepare', s.id), Boolean(active)));
     if (s.generation) {
-      for (const action of ['export', 'export-cache-only']) {
+      const exports = library.mode === 'online' ? ['export-cache-only'] : ['export', 'export-cache-only'];
+      for (const action of exports) {
         actions.append(button(labels[action], () => start(action, s.id), Boolean(active)));
       }
     }
@@ -195,9 +245,10 @@ function render() {
     }
     item.append(actions); list.append(item);
   }
+  renderTransfers(active);
   const history = el('jobs');
   history.replaceChildren();
-  const jobs = library.jobs.filter(j => j.provider === providerId);
+  const jobs = library.jobs.filter(j => j.provider === providerId || !j.provider);
   if (!jobs.length) history.append(node('p', 'No jobs for this provider.', 'empty'));
   if (!jobs.some(j => j.id === selectedJob)) selectedJob = jobs[0]?.id;
   for (const job of jobs) {
@@ -208,7 +259,7 @@ function render() {
     history.append(entry);
     if (job.id === selectedJob && job.error) {
       history.append(node('p', job.error, 'problem'),
-                     button('Retry', () => start(job.action, job.snapshot), Boolean(active)));
+                     button('Retry', () => job.provider ? start(job.action, job.snapshot) : reviewPackage(job.snapshot), Boolean(active)));
     }
   }
   el('logPanel').hidden = !selectedJob;

@@ -13,3 +13,11 @@
 !portrayal/upstream/**
 !LICENSE
 !NOTICE.md
+!cloud/artifacts/
+!cloud/artifacts/*
+!cloud/manager/
+!cloud/manager/*.sh
+!cloud/manager/*.lock
+!cloud/manager/*.Dockerfile
+!manager/
+!manager/**

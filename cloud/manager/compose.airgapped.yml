@@ -1,0 +1,7 @@
+name: enc-airgapped
+services:
+  manager:
+    environment:
+      ENC_MANAGER_MODE: airgapped
+    volumes:
+      - ${ENC_TRANSFER:?Set ENC_TRANSFER to the import folder}:/transfer:ro

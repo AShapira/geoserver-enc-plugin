@@ -187,12 +187,32 @@ def publish(a):
         'styles':{'style':[{'name':e["style"]} for e in stack]},
         'bounds':{'minx':x1,'miny':y1,'maxx':x2,'maxy':y2,'crs':'EPSG:4326'}}}
     path=ws+'/layergroups/'+name
-    server.request('PUT' if server.exists(path+'.json') else 'POST',path if server.exists(path+'.json') else ws+'/layergroups',group)
-    # Enforce buffered metatiling; use fixed portrayal presets as separate cache keys.
+    group_exists = server.exists(path+'.json')
     gwc=f'/gwc/rest/layers/{a.workspace}:{name}.xml'
-    config=ET.fromstring(server.request('GET',gwc))
-    config.find('gutter').text='64'
+    if not group_exists and server.exists(gwc):
+        # Cloud can retain a tile layer referring to a deleted layer group ID.
+        server.request('DELETE', gwc)
+    server.request('PUT' if group_exists else 'POST',path if group_exists else ws+'/layergroups',group)
+    # Enforce buffered metatiling; use fixed portrayal presets as separate cache keys.
+    if server.exists(gwc):
+        config=ET.fromstring(server.request('GET',gwc))
+    else:
+        config=ET.Element('GeoServerLayer')
+        ET.SubElement(config,'name').text=a.workspace+':'+name
+        ET.SubElement(config,'enabled').text='true'
+        ET.SubElement(ET.SubElement(config,'mimeFormats'),'string').text='image/png'
+        grids=ET.SubElement(config,'gridSubsets')
+        for grid in ('EPSG:900913','EPSG:4326'):
+            ET.SubElement(ET.SubElement(grids,'gridSubset'),'gridSetName').text=grid
+    gutter=config.find('gutter')
+    if gutter is None:
+        gutter=ET.SubElement(config,'gutter')
+    gutter.text='64'
     meta=config.find('metaWidthHeight')
+    if meta is None:
+        meta=ET.SubElement(config,'metaWidthHeight')
+        for _ in range(2):
+            ET.SubElement(meta,'int')
     for value in meta: value.text='4'
     server.request('PUT',gwc,ET.tostring(config),'application/xml')
     if a.update:

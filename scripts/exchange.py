@@ -60,6 +60,23 @@ def inventory(root, out, workers, digest):
             raise ValueError('NOAA active inventory is incomplete')
     tasks = []
     duplicates = []
+    # A distributor can deliver the exact same ENC update chain under two
+    # product codes. Keep both raw files and index one copy of its features.
+    sizes = defaultdict(list)
+    if not records:
+        for paths in groups.values():
+            sizes[paths[0].stat().st_size].append(paths[0])
+    aliases = {}
+    for candidates in sizes.values():
+        if len(candidates) < 2:
+            continue
+        seen = {}
+        for base in sorted(candidates, key=lambda path: path.stem):
+            identity = tuple(sorted((p.suffix, sha(p)) for p in base.parent.glob(base.stem+'.[0-9][0-9][0-9]')))
+            if identity in seen:
+                aliases[base.stem] = seen[identity]
+            else:
+                seen[identity] = base.stem
     for name in sorted(records or groups):
         paths = groups[name]
         if len(paths) > 1:
@@ -67,7 +84,10 @@ def inventory(root, out, workers, digest):
             if any(chain != chains[0] for chain in chains[1:]):
                 raise ValueError(f'Conflicting copies of {name}: {paths}')
             duplicates.append(name)
+        if name in aliases:
+            duplicates.append(name)
+            continue
         base = paths[0]
         tasks.append((name,str(base),str(base.relative_to(out)),*records.get(name,(name,None,None))))
     return write_index(tasks, out, workers, {'archive_sha256':digest,'base_files':count,
-        'identical_duplicates':duplicates,'cancelled_cells':cancelled,'provider':data.get('provider')})
+        'identical_duplicates':duplicates,'identical_aliases':aliases,'cancelled_cells':cancelled,'provider':data.get('provider')})

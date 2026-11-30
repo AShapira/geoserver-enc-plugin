@@ -1,5 +1,7 @@
 # Built-in S-57 support for GeoServer Cloud
 
+For the containerized manager and GeoServer Cloud **3.0.0**, follow [Build, test and deploy cache-only ENC packages](../docs/cloud-manager-airgap.md). The guide covers Windows Podman Desktop, Artifactory and fully disconnected builds.
+
 Build the plugin independently for each Cloud release. The Cloud POMs pin GeoServer **3.0.0-CLOUD / GeoTools 35.0** and **3.0.2-CLOUD / GeoTools 35.2**. Both use JDK 25. The standalone plugin archives target different GeoServer artifacts. [3.0.0 dependencies](https://github.com/geoserver/geoserver-cloud/blob/v3.0.0/src/pom.xml) · [3.0.2 dependencies](https://github.com/geoserver/geoserver-cloud/blob/v3.0.2/src/pom.xml)
 
 ## Integrate with a Cloud distribution

@@ -18,7 +18,13 @@
       <div class="bar"><h2 id="name"></h2><button id="edit">Edit provider</button></div>
       <p id="credit"></p><p id="source"></p><p id="datasetLinks"></p><button class="primary" id="acquire"></button>
     </section>
-    <section><h2>Saved exchanges</h2><div id="snapshots"></div></section>
+    <section id="exchanges"><h2>Saved exchanges</h2><div id="snapshots"></div></section>
+    <section id="transfer" hidden><h2>Transfer packages</h2><div id="packages"></div>
+      <dialog id="packageDialog"><h2 id="packageTitle"></h2><p id="packageSummary"></p>
+        <p>Package SHA-256</p><code id="packageChecksum"></code>
+        <div class="actions"><button id="packageCancel">Cancel</button><button class="primary" id="packageApply"></button></div>
+      </dialog>
+      <div id="receipts"></div></section>
     <section><h2>Job history</h2><div id="jobs"></div><div id="logPanel" hidden><h3>Job log</h3><pre id="log"></pre></div></section>
   </article>
 </main>

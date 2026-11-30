@@ -17,6 +17,11 @@ ROOT = Path('/opt/enc-cache/catalogues')
 SCRIPT = Path(__file__).resolve().parent
 
 
+def java_classpath():
+    return os.environ.get('ENC_JAVA_CLASSPATH',
+                          '/opt/enc/s57/gs-s57.jar:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/*')
+
+
 @contextmanager
 def locked(path):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -81,7 +86,7 @@ def stage(source, workspace, workers, expected_digest=None, runtime=None):
             warm(index,cache,converter,workers)
             with (target/'edge-report.log').open('w') as report:
                 print('Building edge data', flush=True)
-                with subprocess.Popen(['java','-Xmx1g','-cp',str(jar) + ':/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/*',
+                with subprocess.Popen(['java','-Xmx1g','-cp',java_classpath(),
                     'org.enc.geoserver.EdgeCache',str(index),str(cache),str(converter),str(workers)],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as child:
                     for line in child.stdout:

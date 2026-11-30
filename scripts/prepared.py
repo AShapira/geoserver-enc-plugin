@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 
 from cache_key import snapshot_path
-from deployment import ROOT, SCRIPT, generation_id, locked, stage
+from deployment import ROOT, SCRIPT, generation_id, java_classpath, locked, stage
 from exchange import manifest, tree_digest
 from providers import sha
 
@@ -158,7 +158,7 @@ def export(directory, destination, title, *, cache_only=False):
             cache_index(directory, members['catalogue.sqlite'], keys)
             profile = manifest(directory/'exchange')
             members[PROFILE] = Path(tmp)/PROFILE
-            fields = ('title', 'product', 'attribution', 'source', 'view')
+            fields = ('title', 'product', 'attribution', 'source', 'view', 'license', 'terms')
             members[PROFILE].write_text(json.dumps({k: profile[k] for k in fields if k in profile}))
         with zipfile.ZipFile(package, 'x', zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
             for name, path in members.items():
@@ -180,7 +180,7 @@ def export(directory, destination, title, *, cache_only=False):
 
 def cache_reader_revision():
     # The installed plugin declares which sidecars its cache-only reader accepts.
-    classpath = '/opt/enc/s57/gs-s57.jar:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/*'
+    classpath = java_classpath()
     result = subprocess.run(['java', '-cp', classpath, 'org.enc.geoserver.EdgeCache', '--cache-only-revision'],
                             capture_output=True, text=True)
     revision = result.stdout.strip()
@@ -230,14 +230,20 @@ def install(package, expected_workspace, current_runtime, root=ROOT):
             else:
                 directory.rename(target)
     print('ENC_GENERATION=' + data['generation'], flush=True)
+    return target
+
+
+def prepare_generation(source, workspace, workers, digest):
+    identity = runtime()
+    directory = stage(source, workspace, workers, digest, identity)
+    (directory/'runtime.json').write_text(json.dumps(identity))
+    return directory
 
 
 if __name__ == '__main__':
     if sys.argv[1] == 'install':
         install(Path(sys.argv[2]), sys.argv[3], runtime())
     elif sys.argv[1] == 'stage':
-        identity = runtime()
-        directory = stage(Path('/input'), sys.argv[2], int(sys.argv[3]), sys.argv[4], identity)
-        (directory/'runtime.json').write_text(json.dumps(identity))
+        prepare_generation(Path('/input'), sys.argv[2], int(sys.argv[3]), sys.argv[4])
     else:
         sys.exit('Expected stage or install')

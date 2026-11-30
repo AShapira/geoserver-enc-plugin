@@ -58,3 +58,18 @@ class ExchangeTest(unittest.TestCase):
         (other/'ORPHAN.002').write_bytes(b'update')
         with self.assertRaisesRegex(ValueError,'without adjacent'):
             inventory(src,self.root,1,'digest')
+
+    def test_byte_identical_aliases_keep_one_chain(self):
+        src = self.root/'exchange'
+        src.mkdir()
+        for name in ('1W7EL000','9D7EL726'):
+            (src/(name+'.000')).write_bytes(b'identical producer cell')
+            (src/(name+'.001')).write_bytes(b'identical update')
+        with patch('catalogue.write_index') as write:
+            inventory(src,self.root,1,'digest')
+            tasks, _, _, report = write.call_args.args
+            self.assertEqual([task[0] for task in tasks], ['1W7EL000'])
+            self.assertEqual(report['identical_aliases'], {'9D7EL726':'1W7EL000'})
+            (src/'9D7EL726.001').write_bytes(b'changed update')
+            inventory(src,self.root,1,'digest')
+            self.assertEqual(len(write.call_args.args[0]), 2)

@@ -28,12 +28,13 @@ def check(root, workspace, view, out):
             layer=group,style='',format='image/png',tilematrixset='EPSG:900913',
             tilematrix=f'EPSG:900913:{zoom}',tilecol=col,tilerow=row))
         image,_,_ = fetch(wms,(512,512))
-        tile,_,_ = fetch(wmts,(256,256))
+        tile,first_headers,_ = fetch(wmts,(256,256))
         again,headers,_ = fetch(wmts,(256,256))
         if again != tile or headers.get('geowebcache-cache-result') != 'HIT':
             raise ValueError(f'{group}: repeated tile was not a cache hit')
         results[palette] = {'wms_sha256':hashlib.sha256(image).hexdigest(),
-                            'wmts_sha256':hashlib.sha256(tile).hexdigest(),'repeat':'HIT'}
+                            'wmts_sha256':hashlib.sha256(tile).hexdigest(),
+                            'first':first_headers.get('geowebcache-cache-result'),'repeat':'HIT'}
         if out:
             (out/f'{workspace}-{palette}.png').write_bytes(image)
         print(f'{group}: WMS {len(image)} bytes, WMTS {len(tile)} bytes, HIT',flush=True)

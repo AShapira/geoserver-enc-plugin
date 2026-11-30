@@ -1,8 +1,13 @@
 """Loopback HTTP interface for the catalog manager."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
+from pathlib import Path
 import re
+import signal
 import sqlite3
+import zipfile
+import manager_packages as packages
 
 from catalog_manager import PROJECT, import_selection, initialize, save_provider, start_job, state
 
@@ -45,6 +50,12 @@ def serve(root, port):
                 self.reply(200, (PROJECT/'manager'/name).read_bytes(), mime)
             elif self.path == '/api/state':
                 self.reply(200, state(root))
+            elif match := re.fullmatch(r'/api/previews/([A-Za-z][A-Za-z0-9_]*)', self.path.partition('?')[0]):
+                image = root/(match[1]+'-preview.png')
+                if image.is_file():
+                    self.reply(200, image.read_bytes(), 'image/png')
+                else:
+                    self.reply(404, {'error':'Preview unavailable'})
             elif match := re.fullmatch(r'/api/logs/([0-9a-f]{32})', self.path):
                 path = root/'logs'/(match[1]+'.log')
                 if path.is_file():
@@ -64,22 +75,30 @@ def serve(root, port):
                 if self.headers.get_content_type() != 'application/json' or not 0 < size <= 16384:
                     raise ValueError('Expected a JSON request')
                 body = json.loads(self.rfile.read(size))
+                if packages.mode() == 'airgapped' and self.path not in ('/api/packages/inspect','/api/jobs'):
+                    raise ValueError('Source acquisition is available on the online manager')
                 if self.path in ('/api/atlas/preview', '/api/atlas/import'):
                     self.reply(200, import_selection(root, body, apply=self.path == '/api/atlas/import'))
                     return
                 if not isinstance(body, dict) or not all(isinstance(v, str) for v in body.values()):
                     raise ValueError('Expected text fields')
+                if self.path == '/api/packages/inspect' and packages.mode() != 'standalone':
+                    item = packages.inspect_package(body['name'])
+                    current = packages.registry().get(item['workspace'], {})
+                    self.reply(200, {**item, 'current':current.get('generation', '')})
+                    return
                 if self.path == '/api/providers':
                     key = save_provider(root, body['location'], body.get('name', ''), body.get('id'))
                 elif self.path == '/api/jobs':
-                    key = start_job(root, body['provider'], body['action'], body.get('snapshot'))
+                    key = start_job(root, body.get('provider'), body['action'], body.get('snapshot'),
+                                    body.get('sha256'), body.get('current'))
                 else:
                     self.reply(404, {'error': 'Unknown action'})
                     return
                 self.reply(201, {'id': key})
             except BlockingIOError:
                 self.reply(409, {'error': 'Another catalog job is running'})
-            except (ValueError, KeyError, OSError, sqlite3.Error) as error:
+            except (ValueError, KeyError, OSError, sqlite3.Error, zipfile.BadZipFile, TypeError) as error:
                 self.reply(400, {'error': str(error)})
 
         def log_message(self, fmt, *args):
@@ -87,9 +106,20 @@ def serve(root, port):
                 return
             super().log_message(fmt, *args)
 
-    with ThreadingHTTPServer(('127.0.0.1', port), Handler) as server:
+    bind = '127.0.0.1' if packages.mode() == 'standalone' else '0.0.0.0'
+    with ThreadingHTTPServer((bind, port), Handler) as server:
         print(f'ENC catalog manager: http://127.0.0.1:{server.server_port}/', flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+
+
+if __name__ == '__main__':
+    if packages.mode() not in ('online', 'airgapped'):
+        raise SystemExit('Set ENC_MANAGER_MODE to online or airgapped')
+    def terminate(signum, frame):
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, terminate)
+    serve(Path('/library'), int(os.environ.get('ENC_MANAGER_PORT', 18765)))

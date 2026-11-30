@@ -18,14 +18,21 @@ REGIONS={'new-york':[-74.06,40.60,-73.94,40.75], 'san-francisco':[-122.55,37.74,
          'overview':[-130,22,-60,52]}
 
 
+class BlankChartError(ValueError):
+    pass
+
+
 def fetch(url,size):
     begin=time.monotonic()
     with urllib.request.urlopen(url,timeout=180) as response:
         data=response.read();headers=dict(response.headers)
-    assert data.startswith(b'\x89PNG'),data[:1800]
+    if not data.startswith(b'\x89PNG'):
+        raise ValueError('Expected PNG: '+repr(data[:1800]))
     image=Image.open(BytesIO(data)).convert('RGB');image.load()
-    assert image.size==size
-    assert len(image.getcolors(size[0]*size[1]))>10,'Blank chart'
+    if image.size != size:
+        raise ValueError(f'Expected {size} chart, received {image.size}')
+    if len(image.getcolors(size[0]*size[1])) <= 10:
+        raise BlankChartError('Blank chart')
     return data,headers,round(time.monotonic()-begin,3)
 
 

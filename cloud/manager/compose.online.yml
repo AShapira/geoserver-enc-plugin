@@ -1,0 +1,11 @@
+name: enc-online
+services:
+  manager:
+    environment:
+      ENC_MANAGER_MODE: online
+    volumes:
+      - ${ENC_TRANSFER:?Set ENC_TRANSFER to the transfer folder}:/transfer
+      - ${ENC_INPUT:?Set ENC_INPUT to the source folder}:/input:ro
+    networks: [backend, acquisition]
+networks:
+  acquisition: {}

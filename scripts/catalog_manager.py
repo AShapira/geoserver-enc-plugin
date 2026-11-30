@@ -17,9 +17,10 @@ from urllib.parse import unquote, urlsplit
 import uuid
 import zipfile
 
-from deployment import run_generation
+import manager_packages as packages
+from deployment import ROOT, run_generation
 from exchange import manifest, tree_digest
-from prepared import export
+from prepared import export, prepare_generation
 from providers import PROFILES, download, extract, prepare
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -104,6 +105,8 @@ def save_provider(root, location, name='', provider=None):
         suggested = Path(unquote(url.path)).stem or url.hostname
     else:
         path = Path(location).expanduser().resolve()
+        if packages.mode() != 'standalone' and not path.is_relative_to('/input'):
+            raise ValueError('Container chart sources must be under /input')
         location = str(path)
         kind = 'local'
         suggested = path.stem if path.suffix.lower() == '.zip' else path.name
@@ -162,6 +165,8 @@ def acquire(root, provider, dest):
 
 
 def convert(root, provider, snapshot):
+    if packages.mode() == 'online':
+        return prepare_generation(root/'snapshots'/snapshot['id'], provider['id'], 4, snapshot['digest']).name
     # Standalone preparation shares the same assets and absolute cell paths as deployment.
     print('Checking offline conversion runtime', flush=True)
     assets = subprocess.check_output([PROJECT/'container/runtime.sh', '--offline'], text=True).strip()
@@ -184,7 +189,10 @@ def run_job(root, job_id, provider, worker_lock=None):
         job = db.execute('SELECT * FROM jobs WHERE id=?', (job_id,)).fetchone()
         snapshot = db.execute('SELECT * FROM snapshots WHERE id=?', (job['snapshot'],)).fetchone()
     action = job['action']
-    if action == 'acquire':
+    if action in ('test-package', 'deploy-package'):
+        packages.deploy(root, job['snapshot'], provider['sha256'], provider.get('current'))
+        statement, params = 'SELECT 1', ()
+    elif action == 'acquire':
         with tempfile.TemporaryDirectory(dir=root/'snapshots', prefix=f'.{job_id}-') as tmp:
             exchange = Path(tmp)/'exchange'
             digest = acquire(root, provider, exchange)
@@ -192,7 +200,7 @@ def run_job(root, job_id, provider, worker_lock=None):
         statement = 'INSERT INTO snapshots(id,provider,created,location,digest) VALUES(?,?,?,?,?)'
         params = (job_id, provider['id'], now(), provider['location'], digest)
     else:
-        parent = root/'catalogues'/provider['id']
+        parent = catalogue_root(root)/provider['id']
         if action == 'prepare':
             generation = convert(root, provider, snapshot)
             directory = parent/generation
@@ -204,10 +212,15 @@ def run_job(root, job_id, provider, worker_lock=None):
         else:
             cache_only = action == 'export-cache-only'
             suffix = '-cache-only' if cache_only else ''
-            package = root/'exports'/f'{provider["id"]}-{job_id}{suffix}.zip'
+            output = packages.TRANSFER if cache_only and packages.mode() == 'online' else root/'exports'
+            package = output/f'{provider["id"]}-{job_id}{suffix}.zip'
             print('Writing transfer package', flush=True)
             checksum = export(parent/snapshot['generation'], package, provider['name'], cache_only=cache_only)
             if cache_only:
+                if packages.mode() == 'online':
+                    sidecar = package.with_suffix('.zip.sha256.tmp')
+                    sidecar.write_text(f'{checksum}  {package.name}\n')
+                    sidecar.replace(package.with_suffix('.zip.sha256'))
                 statement = 'INSERT OR REPLACE INTO cache_exports(snapshot,generation,package,checksum,bytes) VALUES(?,?,?,?,?)'
                 params = (snapshot['id'], snapshot['generation'], str(package), checksum, package.stat().st_size)
             else:
@@ -242,6 +255,10 @@ def recover(root, db):
             prefix = f'{job["provider"]}-{job["id"]}'
             if job['action'] == 'export-cache-only':
                 prefix += '-cache-only'
+                if packages.mode() == 'online':
+                    parent = packages.TRANSFER
+                    for suffix in ('.zip.sha256', '.zip.sha256.tmp'):
+                        (parent/(prefix+suffix)).unlink(missing_ok=True)
             (parent/(prefix+'.zip')).unlink(missing_ok=True)
         else:
             continue
@@ -251,16 +268,28 @@ def recover(root, db):
                "WHERE status='running'")
 
 
-def start_job(root, provider_id, action, snapshot_id=None):
-    if action not in ('acquire', 'prepare', 'export', 'export-cache-only'):
+def catalogue_root(root):
+    return ROOT if packages.mode() == 'online' else root/'catalogues'
+
+
+def start_job(root, provider_id, action, snapshot_id=None, checksum=None, current=None):
+    deployment = (packages.mode(), action) in {('online', 'test-package'), ('airgapped', 'deploy-package')}
+    if packages.mode() == 'airgapped' and not deployment:
+        raise ValueError('Use the transfer package deployment action on this workstation')
+    if not deployment and action not in ('acquire', 'prepare', 'export', 'export-cache-only'):
         raise ValueError('Unknown catalog action')
     with job_lock(root) as lock:
         with database(root) as db:
             recover(root, db)
             provider = db.execute('SELECT * FROM providers WHERE id=?', (provider_id,)).fetchone()
-            if not provider:
+            if deployment:
+                if not checksum or packages.read_checksum(snapshot_id) != checksum:
+                    raise ValueError('Review the current transfer package before deploying')
+                provider_id = None
+                provider = {'sha256': checksum, 'current': current}
+            elif not provider:
                 raise ValueError('Unknown provider')
-            if action != 'acquire':
+            if not deployment and action != 'acquire':
                 snapshot = db.execute('SELECT * FROM snapshots WHERE id=? AND provider=?',
                                       (snapshot_id, provider_id)).fetchone()
                 if not snapshot:
@@ -298,7 +327,10 @@ def state(root):
                     p.update(continents=source['continents'], description=source['description'],
                              license=source['license'], terms=source['terms'])
                     p.setdefault('attribution', source.get('credit', source['publisher']))
-        return {'dataDir': str(root), 'providers': providers,
+        receipts = [json.loads(path.read_text()) for path in sorted(root.glob('*-receipt.json'))]
+        return {'dataDir': str(root), 'catalogueDir': str(catalogue_root(root)), 'providers': providers,
+                'mode': packages.mode(), 'packages': packages.list_packages() if packages.mode() != 'standalone' else [],
+                'receipts': receipts, 'publicUrl': os.environ.get('GEOSERVER_PUBLIC_URL', ''),
                 'snapshots': [dict(row) for row in db.execute("""
                     SELECT s.*, e.package AS cache_package, e.checksum AS cache_checksum, e.bytes AS cache_bytes
                     FROM snapshots s LEFT JOIN cache_exports e ON e.snapshot=s.id AND e.generation=s.generation

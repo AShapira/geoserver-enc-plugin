@@ -1,5 +1,7 @@
 # ENC catalog manager v0.6.0 on an air-gapped Windows workstation
 
+For the containerized manager and GeoServer Cloud **3.0.0**, follow [Build, test and deploy cache-only ENC packages](cloud-manager-airgap.md). The guide covers Windows Podman Desktop, Artifactory and fully disconnected builds.
+
 **Goal.** Build the conversion plugin from local source, run the catalog manager, import one sample S-57 exchange, and produce a verified transfer ZIP. The Windows browser supplies the UI. The Python manager, Podman CLI, build scripts and data directory live together inside the existing Podman Linux machine. GeoServer can stay stopped.
 
 **Instructions for the local LLM.** Run each numbered step in order. The headings identify the shell. Substitute paths from the workstation inventory. Use the existing Podman machine and a fresh working directory for the first installation. Keep the machine disconnected. If an input is missing, report the exact installed image, file, or dependency that is needed. Record the final catalog path, cell count, export path and SHA-256. On subsequent runs, reuse the library and skip the completed setup steps.
