@@ -122,6 +122,14 @@ services:
   gwc:
     <<: *service
     image: localhost/enc-cache-gwc:3.0.0
+  wcs:
+    <<: *service
+    profiles: [wcs]
+    image: localhost/enc-cache-wcs:3.0.0
+  wps:
+    <<: *service
+    profiles: [wps]
+    image: localhost/enc-cache-wps:3.0.0
   manager:
     image: localhost/enc-manager:3.0.0
     pull_policy: never

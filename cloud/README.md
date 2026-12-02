@@ -29,6 +29,7 @@ Use the build tools and image repository settings documented by the correspondin
 | REST | Discover stores, inspect feature types and publish. Enable `-Denc.installStyles=true` on one writer instance. |
 | Web UI | Discover and configure the datastore, preview schemas and list installed styles. |
 | WFS | Open the datastore and serve chart features. |
+| WCS and WPS (optional) | Serve raster coverages and run processing requests, respectively, through the gateway. |
 | WMS and GWC | Read the same chart and cache paths, resolve styles and render directly. GWC uses its own internal WMS machinery. |
 | Gateway, configuration and discovery | Use the tagged configuration with the viewer path added to the WMS gateway route. |
 
@@ -50,10 +51,10 @@ export ENC_CHARTS=/absolute/path/to/US5NY1AI
 : "${GEOSERVER_PASSWORD:?}" "${RABBITMQ_PASSWORD:?}" "${POSTGRES_PASSWORD:?}"
 export GEOSERVER_PASSWORD RABBITMQ_PASSWORD POSTGRES_PASSWORD
 project="enc-check-${CLOUD_TAG//./}"
+# Optional: export COMPOSE_PROFILES=wcs,wps (or just wcs or wps) before building.
 cloud/build.sh "$CLOUD_TAG"
 compose=("$CONTAINER_ENGINE" compose -p "$project" -f cloud/compose.yml)
-"${compose[@]}" run --rm init-volumes
-"${compose[@]}" up -d --scale wms=2 gateway rest wms wfs webui gwc
+"${compose[@]}" up -d --scale wms=2
 python3 cloud/check.py --tag "$CLOUD_TAG" --project "$project" \
   --url "http://127.0.0.1:$ENC_PORT/geoserver/cloud" --require-miss
 "${compose[@]}" down

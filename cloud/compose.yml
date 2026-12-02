@@ -20,6 +20,7 @@ x-service: &service
     - resources:/opt/app/data_directory
     - tiles:/data/geowebcache
   depends_on:
+    init-volumes: {condition: service_completed_successfully}
     config: {condition: service_healthy}
     consul: {condition: service_healthy}
     geodatabase: {condition: service_healthy}
@@ -66,11 +67,6 @@ services:
       retries: 40
   config:
     image: localhost/enc-cloud-config:${CLOUD_TAG:?}
-    healthcheck:
-      test: [CMD, curl, -fsS, http://localhost:8081/actuator/health]
-      interval: 5s
-      timeout: 5s
-      retries: 60
     environment:
       SPRING_PROFILES_ACTIVE: native
       CONFIG_NATIVE_PATH: file:/etc/geoserver
@@ -120,6 +116,14 @@ services:
   gwc:
     <<: *service
     image: localhost/enc-cloud-gwc:${CLOUD_TAG:?}
+  wcs:
+    <<: *service
+    profiles: [wcs]
+    image: localhost/enc-cloud-wcs:${CLOUD_TAG:?}
+  wps:
+    <<: *service
+    profiles: [wps]
+    image: localhost/enc-cloud-wps:${CLOUD_TAG:?}
 volumes:
   database:
   rabbitdata:

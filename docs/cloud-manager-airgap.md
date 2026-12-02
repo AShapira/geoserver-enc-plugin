@@ -4,7 +4,7 @@ Use the **online manager** to acquire charts, prepare the catalog, export a cach
 
 ## Workstation and build inputs
 
-Use Linux/amd64 containers, Podman, a Compose provider, and a copy of this checkout including the binary under `cloud/artifacts`. The examples run in Bash from the repository root. For Windows with Podman Desktop, see the PowerShell instructions below. Allow space for all 12 runtime images, snapshots, prepared generations, installed generations, transfer ZIPs and tiles. In the verified amd64 build, the two-image rebuild archive occupied 3.07 GiB and the 12-image runtime archive occupied 5.48 GiB, before adding chart ZIPs. NOAA's nationwide exchange is substantially larger than the individual inland sources.
+Use Linux/amd64 containers, Podman, a Compose provider, and a copy of this checkout including the binary under `cloud/artifacts`. The examples run in Bash from the repository root. For Windows with Podman Desktop, see the PowerShell instructions below. Allow space for the 12 default runtime images, any optional service images, snapshots, prepared generations, installed generations, transfer ZIPs and tiles. In the verified amd64 build, the two-image rebuild archive occupied 3.07 GiB and the 12-image runtime archive occupied 5.48 GiB, before adding chart ZIPs. NOAA's nationwide exchange is substantially larger than the individual inland sources.
 
 The manager build uses two pinned **linux/amd64** images and the repository checkout. The build runs with networking disabled. All Python and native dependencies come from the images.
 
@@ -81,11 +81,16 @@ Expect GDAL 3.13.3, dictionary hashes, and a 16-character edge revision. Distrib
 
 ## Start the online manager and Cloud
 
-Build the manager using the instructions above. Prepare the tagged service bases and infrastructure images once. The service build adds the checked-in JAR to REST, WMS, WFS, Web UI and GWC, and adds the viewer route to the tagged config server.
+Build the manager using the instructions above. The default deployment starts Web UI, GWC, WFS, REST and WMS behind the gateway. WCS and WPS each have a Compose profile. To include either service, export `COMPOSE_PROFILES=wcs`, `wps`, or `wcs,wps` in the shell used to prepare images, build services and save the offline kit. The service build installs the ENC JAR in each selected GeoServer application.
 
 ```bash
 for svc in wms rest webui wfs gwc config gateway; do
   podman pull "docker.io/geoservercloud/geoserver-cloud-$svc:3.0.0"
+done
+for svc in wcs wps; do
+  if [[ ",${COMPOSE_PROFILES:-}," == *",$svc,"* ]]; then
+    podman pull "docker.io/geoservercloud/geoserver-cloud-$svc:3.0.0"
+  fi
 done
 for image in docker.io/library/alpine:3.24.0 docker.io/library/rabbitmq:4.1-management-alpine \
              docker.io/hashicorp/consul:1.22.5 docker.io/postgis/postgis:17-3.5; do
@@ -104,13 +109,15 @@ podman compose -p enc-online --env-file ~/enc-online/.env \
   -f cloud/manager/compose.yml -f cloud/manager/compose.online.yml up -d
 ```
 
+Set `COMPOSE_PROFILES` in the deployment's environment file to enable the optional services you built. Rerun the same `up -d` command to add services to an existing project. Open the GeoServer UI at `<public-base>/web/`. The optional services advertise capabilities at `<public-base>/ows?service=WCS&request=GetCapabilities` and `<public-base>/ows?service=WPS&request=GetCapabilities`.
+
 To run only acquisition and export, append `manager` to the Compose command. Start the rest of the stack before testing a package.
 
 Open [the catalog manager](http://127.0.0.1:18765). Select a built-in provider, import a selection from the source atlas, or add a local source under `/input`. For example, select Walloon and Czech inland waterways in the atlas and import the JSON. The built-in NOAA provider already supplies the regional NOAA charts. Choose **Download exchange** (or **Import exchange**), **Prepare catalog**, then **Export cache only**. Open **Transfer packages → Review package → Test package**. Wait for **complete** and inspect the day preview and viewer. The test installs the *exported ZIP*, checks a WFS feature, renders day/dusk/night WMS and verifies repeated WMTS tile hits. Job history retains the log. The ZIP includes the converted GeoPackages, edge databases, inventory and attribution profile. Original exchange cells stay in the online library.
 
 ## Transfer and start the isolated stack
 
-On the online machine, create the **one-time runtime kit** in an empty folder. It contains the 12 resolved images, image IDs, offline Compose files, an environment template and checksums.
+On the online machine, create the **one-time runtime kit** in an empty folder. It contains the 12 default images plus one image per enabled profile, image IDs, offline Compose files, an environment template and checksums. Set the same `COMPOSE_PROFILES` in the destination environment file to start those services.
 
 ```bash
 cloud/manager/save-images.sh /path/to/new/cloud-kit
@@ -135,7 +142,7 @@ podman compose -p enc-airgapped --env-file ~/enc-airgapped/.env \
 
 For each chart delivery, copy the tested **ZIP first, then its matching `.zip.sha256`**, both with their original filenames, into the destination transfer directory. The manager mounts it read-only. Open the manager on the destination, choose **Review package → Deploy package**, then inspect the receipt, map preview and viewer. Compare the displayed SHA-256 with the online result. If startup is still in progress, wait for the Cloud services and click **Retry**. The manager verifies the whole ZIP, member hashes, runtime and cache index before publishing. Previous generations remain on disk. A failed publication attempts to restore the previous catalog. An interrupted publication is recovered on the next deployment. To intentionally return to a previous delivery, review and deploy its saved ZIP and checksum.
 
-Persistent, project-scoped volumes hold the manager library, staging data, installed generations, Cloud resources, PostgreSQL, RabbitMQ and tiles. Only the manager writes installed generations. All five GeoServer readers see them read-only under `/srv/enc/catalogues`. Use the same project name after restart. `podman compose ... down` preserves volumes. The `-v` switch removes them.
+Persistent, project-scoped volumes hold the manager library, staging data, installed generations, Cloud resources, PostgreSQL, RabbitMQ and tiles. Only the manager writes installed generations. All GeoServer readers see them read-only under `/srv/enc/catalogues`. Use the same project name after restart. `podman compose ... down` preserves volumes. The `-v` switch removes them.
 
 ## Windows PowerShell with Podman Desktop
 
@@ -166,7 +173,7 @@ Copy subsequent ZIP/sidecar pairs in Explorer to `C:\ENC\transfer`. The browser 
 
 ## Rebuilding just the plugin
 
-The service images and manager consume [the released JAR and SHA-256](../cloud/artifacts/). To rebuild it after Java or portrayal changes, preload the two pinned images listed in [jar.Dockerfile](../cloud/manager/jar.Dockerfile), then run `cloud/manager/rebuild-jar.sh` from the checkout. This compiles against the actual 3.0.0 service libraries and uses fixed timestamps and sorted entries. Rebuild all five service images and the manager together, then produce a new infrastructure kit.
+The service images and manager consume [the released JAR and SHA-256](../cloud/artifacts/). To rebuild it after Java or portrayal changes, preload the two pinned images listed in [jar.Dockerfile](../cloud/manager/jar.Dockerfile), then run `cloud/manager/rebuild-jar.sh` from the checkout. This compiles against the actual 3.0.0 service libraries and uses fixed timestamps and sorted entries. Rebuild the selected service images and the manager together, then produce a new infrastructure kit.
 
 ## Verified deployment with GDAL 3.13.3
 
