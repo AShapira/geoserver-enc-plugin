@@ -1,0 +1,23 @@
+FROM docker.io/library/rust:1.100.1-slim-trixie AS build
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgdal-dev pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /source
+COPY standalone/Cargo.toml standalone/Cargo.lock standalone/
+COPY standalone/src/ standalone/src/
+COPY portrayal/upstream/ portrayal/upstream/
+COPY src/main/resources/org/enc/geoserver/style-library.zip src/main/resources/org/enc/geoserver/style-library.zip
+RUN cargo build --release --locked --manifest-path standalone/Cargo.toml
+
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgdal36 gdal-data proj-data \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /source/standalone/target/release/enc-server /usr/local/bin/enc-server
+COPY LICENSE NOTICE.md standalone/DejaVu-LICENSE.txt /usr/share/doc/enc-server/
+COPY portrayal/upstream/COPYING portrayal/upstream/manifest.json /usr/share/doc/enc-server/portrayal/
+ENV GDAL_DATA=/usr/share/gdal S57_CSV=/usr/share/gdal GDAL_PAM_ENABLED=NO PROJ_NETWORK=OFF
+USER 65532:65532
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/enc-server"]
+CMD ["--listen", "0.0.0.0:8080", "--public-url", "http://127.0.0.1:8080", "--charts", "/charts"]

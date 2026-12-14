@@ -20,3 +20,10 @@
 !cloud/manager/*.Dockerfile
 !manager/
 !manager/**
+!standalone/
+standalone/**
+!standalone/Cargo.toml
+!standalone/Cargo.lock
+!standalone/DejaVu-LICENSE.txt
+!standalone/src/
+!standalone/src/**
