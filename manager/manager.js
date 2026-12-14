@@ -2,7 +2,7 @@
 const el = id => document.getElementById(id);
 let library, providerId, selectedJob, editing, revision, submitting = false;
 let refreshSequence = 0;
-const labels = {'test-package':'Test package', 'deploy-package':'Deploy package', acquire: 'Acquire exchange', prepare: 'Prepare catalog', export: 'Export for transfer', 'export-cache-only': 'Export cache only'};
+const labels = {'test-package':'Test package', 'deploy-package':'Deploy package', 'deploy-export':'Deploy local export', acquire: 'Acquire exchange', prepare: 'Prepare catalog', export: 'Export for transfer', 'export-cache-only': 'Export cache only'};
 const date = text => new Date(text).toLocaleString();
 function node(tag, text, style) {
   const item = document.createElement(tag);
@@ -83,7 +83,7 @@ el('atlasApply').onclick = async () => {
 };
 function showForm(edit) {
   editing = edit;
-  el('formTitle').textContent = edit ? 'Edit provider' : 'Add provider';
+  el('formTitle').textContent = edit ? 'Edit provider' : el('add').textContent;
   el('location').value = edit ? current().location : '';
   el('displayName').value = edit ? current().name : '';
   error('', 'formError');
@@ -121,7 +121,8 @@ async function start(action, snapshot, sha256, current) {
   submitting = true;
   error('');
   try {
-    const body = {action, provider:providerId};
+    const body = {action};
+    if (providerId) body.provider = providerId;
     if (sha256) Object.assign(body, {sha256, current});
     if (snapshot) body.snapshot = snapshot;
     selectedJob = (await request('/api/jobs', body)).id;
@@ -129,27 +130,22 @@ async function start(action, snapshot, sha256, current) {
   } catch (e) { error(e.message); }
   finally { submitting = false; }
 }
-async function reviewPackage(name) {
+async function reviewPackage(reference, action = library.mode === 'online' ? 'test-package' : 'deploy-package') {
   try {
-    const item = await request('/api/packages/inspect', {name});
+    const body = action === 'deploy-export' ? {snapshot:reference} : {name:reference};
+    const item = await request('/api/packages/inspect', body);
     el('packageTitle').textContent = item.title;
     el('packageSummary').textContent = 'Workspace '+item.workspace+' · '+item.cells+' cells'+
       (item.attribution ? ' · '+item.attribution : '')+' · Generation '+item.generation+
       (item.current ? ' · Currently deployed '+item.current : ' · New workspace');
     el('packageChecksum').textContent = item.sha256;
-    const action = library.mode === 'online' ? 'test-package' : 'deploy-package';
     el('packageApply').textContent = labels[action];
-    el('packageApply').onclick = () => { el('packageDialog').close(); start(action, name, item.sha256, item.current); };
+    el('packageApply').onclick = () => { el('packageDialog').close(); start(action, reference, item.sha256, item.current); };
     el('packageDialog').showModal();
   } catch (e) { error(e.message); }
 }
 el('packageCancel').onclick = () => el('packageDialog').close();
 function renderTransfers(active) {
-  const offline = library.mode === 'airgapped';
-  document.querySelector('aside').hidden = offline;
-  document.querySelector('main').classList.toggle('airgapped', offline);
-  el('detail').hidden = offline;
-  el('exchanges').hidden = offline;
   el('transfer').hidden = library.mode === 'standalone';
   const list = el('packages');
   list.replaceChildren();
@@ -174,11 +170,14 @@ function renderTransfers(active) {
     receipts.append(info);
   }
 }
-function render() {
-  const p = current();
-  localStorage.setItem('enc.manager.provider', providerId);
-  const active = library.jobs.find(j => j.status === 'running');
-  el('activity').textContent = active ? 'Job running' : '';
+function renderProviders() {
+  const offline = library.mode === 'airgapped';
+  el('add').textContent = offline ? 'Add local source' : 'Add provider';
+  document.querySelector('.atlas-tools').hidden = offline;
+  if (offline) el('locationHelp').textContent = 'Enter the path to a ZIP or exchange folder under /input.';
+  if (library.mode === 'online') {
+    el('locationHelp').textContent = 'Use a direct ZIP download URL or a file or folder under /input.';
+  }
   const nav = el('providers');
   nav.replaceChildren();
   const groups = new Map();
@@ -198,18 +197,19 @@ function render() {
       nav.append(choice);
     }
   }
-  if (library.mode === 'online') {
-    el('locationHelp').textContent = 'Use a direct ZIP download URL or a file or folder under /input.';
-  }
-  el('detail').hidden = false;
+  if (!groups.size) nav.append(node('p', 'Add a local source to import charts from /input.', 'empty'));
+}
+function renderProvider(p, active) {
+  const offline = library.mode === 'airgapped';
   el('name').textContent = p.name;
   el('source').textContent = p.location;
   const links = el('datasetLinks');
   links.replaceChildren();
-  if (p.description) links.append(externalLink('Dataset description', p.description), ' · ',
+  if (!offline && p.description) links.append(externalLink('Dataset description', p.description), ' · ',
                                   externalLink(p.license, p.terms));
   el('credit').textContent = p.attribution || '';
-  el('edit').hidden = !['url','local'].includes(p.kind);
+  el('edit').hidden = p.kind !== 'local' && (offline || p.kind !== 'url');
+  el('acquire').hidden = offline && p.kind !== 'local';
   el('acquire').textContent = p.kind === 'local' ? 'Import exchange' : 'Download exchange';
   el('acquire').disabled = Boolean(active);
   el('acquire').onclick = () => start('acquire');
@@ -231,10 +231,13 @@ function render() {
     const actions = node('div', '', 'actions');
     actions.append(button('Prepare catalog', () => start('prepare', s.id), Boolean(active)));
     if (s.generation) {
-      const exports = library.mode === 'online' ? ['export-cache-only'] : ['export', 'export-cache-only'];
+      const exports = library.mode === 'standalone' ? ['export', 'export-cache-only'] : ['export-cache-only'];
       for (const action of exports) {
         actions.append(button(labels[action], () => start(action, s.id), Boolean(active)));
       }
+    }
+    if (offline && s.cache_package?.startsWith(library.dataDir+'/exports/')) {
+      actions.append(button('Review local export', () => reviewPackage(s.id, 'deploy-export'), Boolean(active)));
     }
     for (const [kind, path, bytes, checksum] of [
       ['Full transfer package', s.package, s.bytes, s.checksum],
@@ -245,6 +248,16 @@ function render() {
     }
     item.append(actions); list.append(item);
   }
+}
+function render() {
+  const p = current();
+  if (p) localStorage.setItem('enc.manager.provider', p.id);
+  const active = library.jobs.find(j => j.status === 'running');
+  el('activity').textContent = active ? 'Job running' : '';
+  renderProviders();
+  el('detail').hidden = !p;
+  el('exchanges').hidden = !p;
+  if (p) renderProvider(p, active);
   renderTransfers(active);
   const history = el('jobs');
   history.replaceChildren();
@@ -258,8 +271,13 @@ function render() {
     entry.append(node('span', labels[job.action]+' · '+date(job.created)), node('span', job.status));
     history.append(entry);
     if (job.id === selectedJob && job.error) {
-      history.append(node('p', job.error, 'problem'),
-                     button('Retry', () => job.provider ? start(job.action, job.snapshot) : reviewPackage(job.snapshot), Boolean(active)));
+      history.append(node('p', job.error, 'problem'));
+      const offline = library.mode === 'airgapped';
+      const packageActions = offline ? ['deploy-package', 'deploy-export'] : ['test-package'];
+      if (!job.provider && !packageActions.includes(job.action)) continue;
+      if (offline && (job.action === 'export' || (job.action === 'acquire' && p?.kind !== 'local'))) continue;
+      history.append(button('Retry', () => job.provider ? start(job.action, job.snapshot)
+        : reviewPackage(job.snapshot, job.action), Boolean(active)));
     }
   }
   el('logPanel').hidden = !selectedJob;
@@ -270,10 +288,15 @@ async function refresh() {
     const data = await request('/api/state');
     if (seq !== refreshSequence) return;
     library = data;
-    if (!providerId) {
+    if (data.mode === 'airgapped') {
+      const savedProviders = new Set(data.snapshots.map(s => s.provider));
+      data.providers = data.providers.filter(p => p.kind === 'local' || savedProviders.has(p.id));
+    }
+    if (!current()) {
       const saved = localStorage.getItem('enc.manager.provider');
       providerId = data.providers.find(p => p.id === saved)?.id
-        || data.jobs.find(j => j.status === 'running')?.provider || data.providers[0].id;
+        || data.providers.find(p => data.jobs.some(j => j.status === 'running' && j.provider === p.id))?.id
+        || data.providers[0]?.id;
     }
     const key = JSON.stringify([providerId, data]);
     if (revision !== key) { revision = key; render(); }

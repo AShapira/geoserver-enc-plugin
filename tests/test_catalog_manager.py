@@ -30,9 +30,9 @@ class ManagerTest(unittest.TestCase):
         (self.folder/'CELL.000').write_bytes(b'base')
         (self.folder/'CELL.001').write_bytes(b'update')
 
-    def job(self, provider, action='acquire'):
+    def job(self, provider, action='acquire', snapshot=None):
         with patch('catalog_manager.subprocess.Popen'):
-            key = manager.start_job(self.root, provider['id'], action)
+            key = manager.start_job(self.root, provider['id'], action, snapshot)
         manager.run_job(self.root, key, provider)
         return key
 
@@ -133,6 +133,27 @@ class ManagerTest(unittest.TestCase):
         self.assertEqual(len(state['snapshots']), 1)
         self.assertEqual(state['jobs'][-1]['status'], 'failed')
 
+    def test_airgapped_prepares_saved_url_exchange(self):
+        key = manager.save_provider(self.root, 'https://example.org/charts.zip')
+        provider = next(p for p in manager.state(self.root)['providers'] if p['id'] == key)
+        def download(url, destination):
+            with zipfile.ZipFile(destination, 'w') as archive:
+                for path in self.folder.iterdir():
+                    archive.write(path, path.name)
+        with patch('catalog_manager.download', download):
+            snapshot = self.job(provider)
+        generation = self.base/'staging'/key/'generation'
+        generation.mkdir(parents=True)
+        (generation/'catalogue-report.json').write_text('{"indexed_cells":1}')
+        with patch.dict('os.environ', ENC_MANAGER_MODE='airgapped'), patch.object(manager, 'ROOT', self.base/'staging'), \
+                patch.object(manager, 'prepare_generation', return_value=generation) as convert:
+            manager.initialize(self.root)
+            self.job(provider, 'prepare', snapshot)
+            state = manager.state(self.root)
+            convert.assert_called_once_with(self.root/'snapshots'/snapshot, key, 4, state['snapshots'][0]['digest'])
+            self.assertEqual(state['catalogueDir'], str(self.base/'staging'))
+            self.assertEqual(state['snapshots'][0]['cells'], 1)
+
     def staged_catalog(self):
         (self.folder/'exchange.json').write_text(json.dumps({'format':'enc-exchange-1', 'attribution':'Chart agency'}))
         digest = tree_digest(self.folder)
@@ -159,6 +180,34 @@ class ManagerTest(unittest.TestCase):
         snapshot.write_bytes(b'converted')
         snapshot.with_name(snapshot.stem+'-'+'a'*16+'.edges.sqlite').write_bytes(b'edges')
         return directory, runtime
+
+    def test_airgapped_deploy_uses_reviewed_local_export(self):
+        directory, _ = self.staged_catalog()
+        (directory/'catalogue-report.json').write_text('{"indexed_cells":1}')
+        with patch.dict('os.environ', ENC_MANAGER_MODE='airgapped'), patch.object(manager, 'ROOT', directory.parent.parent):
+            key = manager.save_provider(self.root, '/input/charts.zip', 'Demo')
+            with manager.database(self.root) as db:
+                db.execute("""INSERT INTO snapshots(id,provider,created,location,digest,generation)
+                    VALUES('saved',?,?,?,?,?)""", (key, 'today', '/input/charts.zip', 'digest', directory.name))
+            provider = next(p for p in manager.state(self.root)['providers'] if p['id'] == key)
+            self.job(provider, 'export-cache-only', 'saved')
+            path, checksum = manager.local_export(self.root, 'saved')
+            self.assertEqual(path.parent, self.root/'exports')
+            self.assertEqual(manager.packages.read_checksum(path.name, path.parent), checksum)
+            self.assertEqual(manager.packages.inspect_package(path.name, path.parent)['cells'], 1)
+            with self.assertRaisesRegex(ValueError, 'Review'):
+                manager.start_job(self.root, None, 'deploy-export', 'saved', '0'*64)
+            with patch('catalog_manager.subprocess.Popen') as worker, patch.object(manager.packages, 'deploy') as deploy:
+                job = manager.start_job(self.root, None, 'deploy-export', 'saved', checksum, 'previous')
+                manager.run_job(self.root, job, json.loads(worker.call_args.args[0][-2]))
+                deploy.assert_called_once_with(self.root, path.name, checksum, 'previous', path.parent)
+            path.with_suffix('.zip.sha256').write_text(f'{"0"*64}  {path.name}\n')
+            with self.assertRaisesRegex(ValueError, 'Review'):
+                manager.start_job(self.root, None, 'deploy-export', 'saved', checksum)
+            with manager.database(self.root) as db:
+                db.execute("UPDATE snapshots SET generation='new' WHERE id='saved'")
+            with self.assertRaisesRegex(ValueError, 'Export a cache-only package'):
+                manager.local_export(self.root, 'saved')
 
     def test_transfer_rejects_changed_content_runtime_and_cache_location(self):
         directory, runtime = self.staged_catalog()

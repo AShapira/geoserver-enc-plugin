@@ -40,6 +40,6 @@ details { margin-top:.55rem; } summary { color:#164957; cursor:pointer; }
 #providers h3 { margin:.65rem .7rem 0; color:#455e65; font-size:.85rem; }
 #atlasPreview p,#atlasError { margin:.7rem 0; }
 #atlasError { color:#9a3221; }
-main.airgapped { display:block; max-width:60rem; }
+.atlas-tools[hidden] { display:none; }
 #receipts img { width:min(100%, 18rem); display:block; margin:.75rem 0; }
 #packageSummary { overflow-wrap:anywhere; margin:1rem 0; }

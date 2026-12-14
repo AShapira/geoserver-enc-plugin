@@ -68,6 +68,8 @@ def atlas_sources():
 
 
 def import_selection(root, selection, apply=False):
+    if packages.mode() == 'airgapped':
+        raise ValueError('Atlas downloads require the online manager')
     if not isinstance(selection, dict) or selection.get('format') != 'enc-source-selection-1':
         raise ValueError('Choose an ENC Source Atlas selection file')
     ids = selection.get('sources')
@@ -93,20 +95,27 @@ def import_selection(root, selection, apply=False):
     return {'sources': reviewed}
 
 
+def local_source_path(location):
+    path = Path(location).expanduser().resolve()
+    if packages.mode() != 'standalone' and not path.is_relative_to('/input'):
+        raise ValueError('Container chart sources must be under /input')
+    return path
+
+
 def save_provider(root, location, name='', provider=None):
     location = location.strip()
     if not location:
         raise ValueError('Enter a download URL or local path')
     url = urlsplit(location)
     if url.scheme:
+        if packages.mode() == 'airgapped':
+            raise ValueError('Choose a local ZIP or exchange folder under /input on the airgapped manager')
         if url.scheme not in ('http', 'https') or not url.hostname:
             raise ValueError('Use a direct HTTP(S) ZIP URL or a local path')
         kind = 'url'
         suggested = Path(unquote(url.path)).stem or url.hostname
     else:
-        path = Path(location).expanduser().resolve()
-        if packages.mode() != 'standalone' and not path.is_relative_to('/input'):
-            raise ValueError('Container chart sources must be under /input')
+        path = local_source_path(location)
         location = str(path)
         kind = 'local'
         suggested = path.stem if path.suffix.lower() == '.zip' else path.name
@@ -138,7 +147,7 @@ def acquire(root, provider, dest):
     elif provider['kind'] == 'atlas':
         prepare(dest, atlas_source=atlas_sources()[provider['id'].removeprefix('ATLAS_')])
     else:
-        local = Path(location)
+        local = local_source_path(location) if provider['kind'] == 'local' else dest.parent/'download.zip'
         if provider['kind'] == 'local' and local.is_dir():
             if root.is_relative_to(local):
                 raise ValueError('The exchange folder contains the manager data directory. Choose the chart folder itself.')
@@ -149,7 +158,6 @@ def acquire(root, provider, dest):
                 raise ValueError('Source changed during import')
         else:
             if provider['kind'] == 'url':
-                local = dest.parent/'download.zip'
                 print('Downloading chart archive', flush=True)
                 download(location, local)
             elif not local.is_file():
@@ -165,7 +173,7 @@ def acquire(root, provider, dest):
 
 
 def convert(root, provider, snapshot):
-    if packages.mode() == 'online':
+    if packages.mode() != 'standalone':
         return prepare_generation(root/'snapshots'/snapshot['id'], provider['id'], 4, snapshot['digest']).name
     # Standalone preparation shares the same assets and absolute cell paths as deployment.
     print('Checking offline conversion runtime', flush=True)
@@ -189,8 +197,9 @@ def run_job(root, job_id, provider, worker_lock=None):
         job = db.execute('SELECT * FROM jobs WHERE id=?', (job_id,)).fetchone()
         snapshot = db.execute('SELECT * FROM snapshots WHERE id=?', (job['snapshot'],)).fetchone()
     action = job['action']
-    if action in ('test-package', 'deploy-package'):
-        packages.deploy(root, job['snapshot'], provider['sha256'], provider.get('current'))
+    if action in ('test-package', 'deploy-package', 'deploy-export'):
+        package_dir = root/'exports' if action == 'deploy-export' else packages.TRANSFER
+        packages.deploy(root, provider['name'], provider['sha256'], provider.get('current'), package_dir)
         statement, params = 'SELECT 1', ()
     elif action == 'acquire':
         with tempfile.TemporaryDirectory(dir=root/'snapshots', prefix=f'.{job_id}-') as tmp:
@@ -217,7 +226,7 @@ def run_job(root, job_id, provider, worker_lock=None):
             print('Writing transfer package', flush=True)
             checksum = export(parent/snapshot['generation'], package, provider['name'], cache_only=cache_only)
             if cache_only:
-                if packages.mode() == 'online':
+                if packages.mode() != 'standalone':
                     sidecar = package.with_suffix('.zip.sha256.tmp')
                     sidecar.write_text(f'{checksum}  {package.name}\n')
                     sidecar.replace(package.with_suffix('.zip.sha256'))
@@ -257,6 +266,7 @@ def recover(root, db):
                 prefix += '-cache-only'
                 if packages.mode() == 'online':
                     parent = packages.TRANSFER
+                if packages.mode() != 'standalone':
                     for suffix in ('.zip.sha256', '.zip.sha256.tmp'):
                         (parent/(prefix+suffix)).unlink(missing_ok=True)
             (parent/(prefix+'.zip')).unlink(missing_ok=True)
@@ -269,13 +279,26 @@ def recover(root, db):
 
 
 def catalogue_root(root):
-    return ROOT if packages.mode() == 'online' else root/'catalogues'
+    return root/'catalogues' if packages.mode() == 'standalone' else ROOT
+
+
+def local_export(root, snapshot_id):
+    if packages.mode() != 'airgapped':
+        raise ValueError('Local export deployment requires the airgapped manager')
+    with database(root) as db:
+        row = db.execute("""SELECT e.package, e.checksum FROM cache_exports e JOIN snapshots s
+            ON s.id=e.snapshot AND s.generation=e.generation WHERE s.id=?""", (snapshot_id,)).fetchone()
+    if not row or Path(row['package']).parent != root/'exports':
+        raise ValueError('Export a cache-only package for this saved exchange first')
+    return Path(row['package']), row['checksum']
 
 
 def start_job(root, provider_id, action, snapshot_id=None, checksum=None, current=None):
-    deployment = (packages.mode(), action) in {('online', 'test-package'), ('airgapped', 'deploy-package')}
-    if packages.mode() == 'airgapped' and not deployment:
-        raise ValueError('Use the transfer package deployment action on this workstation')
+    mode = packages.mode()
+    deployment = (mode, action) in {('online', 'test-package'), ('airgapped', 'deploy-package'),
+                                    ('airgapped', 'deploy-export')}
+    if mode == 'airgapped' and action == 'export':
+        raise ValueError('Choose Export cache only on the airgapped manager')
     if not deployment and action not in ('acquire', 'prepare', 'export', 'export-cache-only'):
         raise ValueError('Unknown catalog action')
     with job_lock(root) as lock:
@@ -283,12 +306,20 @@ def start_job(root, provider_id, action, snapshot_id=None, checksum=None, curren
             recover(root, db)
             provider = db.execute('SELECT * FROM providers WHERE id=?', (provider_id,)).fetchone()
             if deployment:
-                if not checksum or packages.read_checksum(snapshot_id) != checksum:
-                    raise ValueError('Review the current transfer package before deploying')
+                name, directory = snapshot_id, packages.TRANSFER
+                if action == 'deploy-export':
+                    path, exported_checksum = local_export(root, snapshot_id)
+                    if checksum != exported_checksum:
+                        raise ValueError('Review the current local export before deploying')
+                    name, directory = path.name, path.parent
+                if not checksum or packages.read_checksum(name, directory) != checksum:
+                    raise ValueError('Review the current package before deploying')
                 provider_id = None
-                provider = {'sha256': checksum, 'current': current}
+                provider = {'name': name, 'sha256': checksum, 'current': current}
             elif not provider:
                 raise ValueError('Unknown provider')
+            elif mode == 'airgapped' and action == 'acquire' and provider['kind'] != 'local':
+                raise ValueError('Offline import requires a local chart source. Choose a saved exchange to prepare it.')
             if not deployment and action != 'acquire':
                 snapshot = db.execute('SELECT * FROM snapshots WHERE id=? AND provider=?',
                                       (snapshot_id, provider_id)).fetchone()

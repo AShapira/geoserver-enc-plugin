@@ -1,6 +1,6 @@
 # Run the ENC manager with GeoServer Cloud 3.0.0
 
-Use the **online manager** to acquire charts, prepare the catalog, export a cache-only ZIP, and test that ZIP on Cloud. At the destination, use the **airgapped manager** to review the same ZIP, install it, publish the layers, and verify the maps. The GeoServer administration UI can inspect the resulting store, layers and styles. The manager handles the package checksum, extraction, cache compatibility and publication.
+Both managers convert S-57 sources with the GDAL and Java runtime in the manager image. The **online manager** can download exchanges or import local files. The **airgapped manager** imports local files and prepares saved exchanges, including those originally downloaded on an online workstation. Either manager can export a cache-only ZIP. The airgapped manager can deploy a local export or an incoming transfer package to GeoServer Cloud.
 
 ## Workstation and build inputs
 
@@ -128,19 +128,38 @@ Transfer the kit to the isolated workstation. Check the SHA256SUMS file against 
 ```bash
 cd /path/to/cloud-kit
 bash load-images.sh
-mkdir -p ~/enc-airgapped/transfer
+mkdir -p ~/enc-airgapped/{input,transfer}
 cp example.env ~/enc-airgapped/.env
 chmod 600 ~/enc-airgapped/.env
 ```
 
-Set the passwords and `ENC_TRANSFER` in the destination environment file. For LAN maps, set `ENC_GATEWAY_BIND` to the serving host address (or `0.0.0.0`) and `GEOSERVER_PUBLIC_URL` to the hostname and port clients use. The published gateway serves GeoServer routes including its authenticated administration interface. Apply your site's network policy and TLS termination there. The manager stays on localhost. On one workstation running both stacks, set different `ENC_PORT` and `ENC_MANAGER_PORT` and adjust the public URL on the second stack.
+Set the passwords and the absolute path of the incoming package folder in `ENC_TRANSFER`. To import raw charts, set `ENC_INPUT` to the absolute source folder visible to the container engine. This can be on disk, removable media or a mounted share. The manager sees it read-only at `/input`. Package-only installations can omit `ENC_INPUT`. For LAN maps, set `ENC_GATEWAY_BIND` to the serving host address (or `0.0.0.0`) and `GEOSERVER_PUBLIC_URL` to the hostname and port clients use. The published gateway serves GeoServer routes including its authenticated administration interface. Apply your site's network policy and TLS termination there. The manager stays on localhost. On one workstation running both stacks, set different `ENC_PORT` and `ENC_MANAGER_PORT` and adjust the public URL on the second stack.
 
 ```bash
 podman compose -p enc-airgapped --env-file ~/enc-airgapped/.env \
   -f compose.yml -f compose.airgapped.yml up -d
 ```
 
-For each chart delivery, copy the tested **ZIP first, then its matching `.zip.sha256`**, both with their original filenames, into the destination transfer directory. The manager mounts it read-only. Open the manager on the destination, choose **Review package → Deploy package**, then inspect the receipt, map preview and viewer. Compare the displayed SHA-256 with the online result. If startup is still in progress, wait for the Cloud services and click **Retry**. The manager verifies the whole ZIP, member hashes, runtime and cache index before publishing. Previous generations remain on disk. A failed publication attempts to restore the previous catalog. An interrupted publication is recovered on the next deployment. To intentionally return to a previous delivery, review and deploy its saved ZIP and checksum.
+### Convert a local exchange on the isolated workstation
+
+1. Place a producer ZIP or exchange folder in `ENC_INPUT`. Keep numbered updates such as `.001` beside their `.000` base cell. In **Add local source**, enter the container path, for example `/input/harbor.zip` or `/input/harbor`. Choose **Import exchange** and wait for **Saved**. You can now disconnect the source media.
+2. Choose **Prepare catalog** on the saved exchange. The job builds the index, GeoPackages and edge databases and reports **Ready** with a cell count. You can start here for any exchange already in this manager library. Import, preparation and export also work when you start only the `manager` service.
+3. Choose **Export cache only**. The manager writes the verified ZIP and its matching `.zip.sha256` under `/library/exports`. To publish on this workstation, start the Cloud services and select **Review local export → Deploy local export**. The receipt includes the checksum, a map preview and the viewer link.
+
+To take a local export to another workstation, copy the pair from the manager container. Run the following in the kit directory, substituting the ZIP filename shown beside the saved exchange.
+
+```bash
+manager_id=$(podman ps -q --filter label=com.docker.compose.project=enc-airgapped \
+  --filter label=com.docker.compose.service=manager)
+package=replace-with-exported-name.zip
+podman cp "$manager_id:/library/exports/$package" .
+podman cp "$manager_id:/library/exports/$package.sha256" .
+sha256sum -c "$package.sha256"
+```
+
+### Deploy an incoming package
+
+Copy the tested **ZIP first, then its matching `.zip.sha256`**, both with their original filenames, into the destination transfer directory. The manager mounts it read-only. Choose **Review package → Deploy package**, then inspect the receipt, map preview and viewer. Compare the displayed SHA-256 with the source workstation's result. If startup is still in progress, wait for the Cloud services and click **Retry**. The manager verifies the whole ZIP, member hashes, runtime and cache index before publishing. Previous generations remain on disk. A failed publication attempts to restore the previous catalog. An interrupted publication is recovered on the next deployment. To return to a previous delivery, review and deploy its saved ZIP and checksum.
 
 Persistent, project-scoped volumes hold the manager library, staging data, installed generations, Cloud resources, PostgreSQL, RabbitMQ and tiles. Only the manager writes installed generations. All GeoServer readers see them read-only under `/srv/enc/catalogues`. Use the same project name after restart. `podman compose ... down` preserves volumes. The `-v` switch removes them.
 
@@ -154,7 +173,7 @@ $GuestUser = 'user'  # the rootless Linux account on this machine
 podman machine list
 podman system connection list
 podman machine ssh --username $GuestUser $Machine 'id; uname -m; df -h /; ls /mnt/c/ENC'
-New-Item -ItemType Directory -Force C:\ENC\transfer | Out-Null
+New-Item -ItemType Directory -Force C:\ENC\transfer,C:\ENC\input | Out-Null
 podman machine ssh --username $GuestUser $Machine
 ```
 
@@ -169,7 +188,7 @@ Invoke-RestMethod http://127.0.0.1:18765/api/state | Select-Object mode,packages
 Start-Process http://127.0.0.1:18765/
 ```
 
-Copy subsequent ZIP/sidecar pairs in Explorer to `C:\ENC\transfer`. The browser uses Windows localhost. LAN access to the gateway additionally depends on the Windows firewall and the chosen WSL/Podman port forwarding. Verify the public viewer URL from the actual client network.
+For raw charts, set `ENC_INPUT=/mnt/c/ENC/input` in the guest-side Compose environment file before starting the manager. Copy a producer ZIP to `C:\ENC\input\harbor.zip` in Explorer and enter `/input/harbor.zip` in **Add local source**. Follow the local conversion steps above. To copy a local export back to Windows, use the guest Bash prompt and run the `podman ps` and `podman cp` commands above with `/mnt/c/ENC/transfer/` as the copy destination. Incoming prepared ZIP/sidecar pairs go directly in `C:\ENC\transfer`. The browser uses Windows localhost. LAN access to the gateway also depends on the Windows firewall and port forwarding.
 
 ## Rebuilding just the plugin
 

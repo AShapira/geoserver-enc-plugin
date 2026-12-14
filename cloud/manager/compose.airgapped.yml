@@ -5,3 +5,6 @@ services:
       ENC_MANAGER_MODE: airgapped
     volumes:
       - ${ENC_TRANSFER:?Set ENC_TRANSFER to the import folder}:/transfer:ro
+      - ${ENC_INPUT:-empty-input}:/input:ro
+volumes:
+  empty-input:

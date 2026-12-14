@@ -26,13 +26,13 @@ def write_json(path, value):
     temporary.replace(path)
 
 
-def read_checksum(name):
+def read_checksum(name, directory=None):
     if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,230}\.zip', name):
-        raise ValueError('Choose a ZIP file from the transfer folder')
-    path = TRANSFER/name
+        raise ValueError('Choose a package ZIP filename')
+    path = (directory or TRANSFER)/name
     sidecar = path.with_name(name+'.sha256')
     if path.is_symlink() or sidecar.is_symlink() or not path.is_file() or not sidecar.is_file():
-        raise ValueError('The ZIP and its SHA-256 file must both be in the transfer folder')
+        raise ValueError('The package ZIP and its SHA-256 file must both be present')
     if sidecar.stat().st_size > 1024:
         raise ValueError('Invalid SHA-256 file')
     parts = sidecar.read_text().strip().split(maxsplit=1)
@@ -45,9 +45,9 @@ def list_packages():
     return [p.name for p in sorted(TRANSFER.glob('*.zip')) if p.with_name(p.name+'.sha256').is_file()]
 
 
-def inspect_package(name):
-    checksum = read_checksum(name)
-    with zipfile.ZipFile(TRANSFER/name) as archive:
+def inspect_package(name, directory=None):
+    checksum = read_checksum(name, directory)
+    with zipfile.ZipFile((directory or TRANSFER)/name) as archive:
         data = header(archive)
         if data['format'] != CACHE_FORMAT:
             raise ValueError('Choose an ENC cache-only transfer package')
@@ -148,7 +148,7 @@ def wait_for_catalog(server):
             time.sleep(3)
 
 
-def deploy(root, name, checksum, current=None):
+def deploy(root, name, checksum, current=None, package_dir=None):
     from publish import Server, publish_catalogue
     from catalogue_smoke import BlankChartError
     from check_sources import check
@@ -159,13 +159,13 @@ def deploy(root, name, checksum, current=None):
         wait_for_catalog(server)
         print('Restoring interrupted publication', flush=True)
         restore(journal)
-    details = inspect_package(name)
+    details = inspect_package(name, package_dir)
     if checksum != details['sha256']:
         raise ValueError('The package checksum changed. Review the package again.')
     ws = details['workspace']
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         copy = Path(tmp)/'package.zip'
-        with (TRANSFER/name).open('rb') as source, copy.open('wb') as dest:
+        with ((package_dir or TRANSFER)/name).open('rb') as source, copy.open('wb') as dest:
             if transfer(source, dest) != checksum:
                 raise ValueError('Transfer ZIP checksum mismatch')
         directory = install(copy, ws, runtime(), INSTALLED)
